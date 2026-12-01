@@ -35,6 +35,7 @@ function Visitors() {
   const [customEnd, setCustomEnd] = useState('')
 
   const [showAddForm, setShowAddForm] = useState(false)
+  const [showNewSignupList, setShowNewSignupList] = useState(false)
   const [addForm, setAddForm] = useState({ name: '', phone: '', purpose: '' })
   const [addMessage, setAddMessage] = useState({ type: '', text: '' })
 
@@ -72,6 +73,16 @@ function Visitors() {
     return () => clearInterval(interval)
   }, [fetchVisitors])
 
+  const newSignupStudents = useMemo(() => {
+    if (!rangeInfo?.start || !rangeInfo?.end) return []
+    return students
+      .filter((student) => {
+        const created = (student.created_at || '').slice(0, 10)
+        return created >= rangeInfo.start && created <= rangeInfo.end
+      })
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+  }, [students, rangeInfo])
+
   const analytics = useMemo(() => {
     const peakHours = Array(24).fill(0)
     const purposeCounts = {}
@@ -89,18 +100,15 @@ function Visitors() {
       .map(([purpose, count]) => ({ purpose, count }))
       .sort((a, b) => b.count - a.count)
 
-    let newSignups = 0
-    if (rangeInfo?.start && rangeInfo?.end) {
-      const start = rangeInfo.start
-      const end = rangeInfo.end
-      newSignups = students.filter((s) => {
-        const created = (s.created_at || '').slice(0, 10)
-        return created >= start && created <= end
-      }).length
+    return {
+      totalVisits: visitors.length,
+      uniqueVisitors,
+      returningVisitors,
+      newSignups: newSignupStudents.length,
+      peakHours,
+      purposes
     }
-
-    return { totalVisits: visitors.length, uniqueVisitors, returningVisitors, newSignups, peakHours, purposes }
-  }, [visitors, students, rangeInfo])
+  }, [visitors, newSignupStudents])
 
   const maxHour = Math.max(...analytics.peakHours, 1)
   const maxPurpose = Math.max(...analytics.purposes.map((p) => p.count), 1)
@@ -289,17 +297,37 @@ function Visitors() {
       </div>
 
       <div className="admin-stats-grid admin-stats-grid-4">
-        {statTiles.map((tile) => (
-          <div key={tile.label} className={`admin-stat-card admin-stat-${tile.tone}`}>
-            <div className="admin-stat-icon">
-              <tile.icon size={22} strokeWidth={2} />
+        {statTiles.map((tile) => {
+          const content = (
+            <>
+              <span className="admin-stat-icon">
+                <tile.icon size={22} strokeWidth={2} />
+              </span>
+              <span className="admin-stat-meta">
+                <span className="admin-stat-label">{tile.label}</span>
+                <span className="admin-stat-value">{tile.value}</span>
+              </span>
+            </>
+          )
+
+          return tile.label === 'New Signups' ? (
+            <button
+              key={tile.label}
+              type="button"
+              className={`admin-stat-card admin-stat-card-button admin-stat-${tile.tone}`}
+              onClick={() => setShowNewSignupList(true)}
+              disabled={loading || !rangeInfo}
+              aria-haspopup="dialog"
+              aria-label={`Show ${tile.value} new signups`}
+            >
+              {content}
+            </button>
+          ) : (
+            <div key={tile.label} className={`admin-stat-card admin-stat-${tile.tone}`}>
+              {content}
             </div>
-            <div className="admin-stat-meta">
-              <span className="admin-stat-label">{tile.label}</span>
-              <span className="admin-stat-value">{tile.value}</span>
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       <div className="admin-layout-two-col">
@@ -485,6 +513,62 @@ function Visitors() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showNewSignupList && (
+        <div className="modal-overlay" onClick={() => setShowNewSignupList(false)}>
+          <div
+            className="modal admin-modal admin-modal-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-signups-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="admin-modal-header">
+              <h3 id="new-signups-title">New Signups</h3>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setShowNewSignupList(false)}
+                aria-label="Close new signups"
+              >
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
+            <p className="admin-modal-subtitle">
+              {rangeInfo ? `${rangeInfo.start} to ${rangeInfo.end}` : 'Selected date range'} · {activeCampus}
+            </p>
+
+            {newSignupStudents.length === 0 ? (
+              <div className="admin-empty-state">No new signups in this period.</div>
+            ) : (
+              <div className="admin-table-scroll">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Name</th>
+                      <th>Phone</th>
+                      <th>Purpose</th>
+                      <th>Signup Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {newSignupStudents.map((student, index) => (
+                      <tr key={student.id || `${student.phone}-${student.created_at}`}>
+                        <td className="admin-table-index">{index + 1}</td>
+                        <td><strong>{student.name}</strong></td>
+                        <td>{student.phone || '-'}</td>
+                        <td>{student.purpose || '-'}</td>
+                        <td>{student.created_at ? new Date(student.created_at).toLocaleString() : '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

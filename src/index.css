@@ -3541,6 +3541,23 @@ html[data-theme="dark"] .admin-login-back:hover {
   transform: translateY(-1px);
 }
 
+.admin-stat-card-button {
+  appearance: none;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-stat-card-button:disabled {
+  cursor: wait;
+}
+
+.admin-stat-card-button:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+}
+
 .admin-stat-icon {
   width: 46px;
   height: 46px;
