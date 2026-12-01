@@ -45,6 +45,7 @@ import {
   getRetention,
   checkSupabaseHealth,
   countVerifiedVisitsForStudent,
+  getFirstVerifiedVisitTokenIds,
   insertFeedback,
   listFeedback,
   getCampusStats,
@@ -1111,9 +1112,14 @@ app.post('/api/verify-token', requireSecurityAuth, async (req, res) => {
     }
 
     const verifiedAt = new Date().toISOString();
-    await markTokenVerified(tokenData.id, verifiedAt);
-
     const student = await findStudentById(tokenData.student_id);
+    if (!student) {
+      return res.status(500).json({ valid: false, error: 'Student record for this token is missing.' });
+    }
+    const previousVerifiedVisits = await countVerifiedVisitsForStudent(student.id);
+    const markedVerified = await markTokenVerified(tokenData.id, verifiedAt);
+    const visitorCategory = previousVerifiedVisits === 0 && markedVerified ? 'First Timer' : 'Returning';
+
     res.json({
       valid: true,
       student: {
@@ -1124,6 +1130,7 @@ app.post('/api/verify-token', requireSecurityAuth, async (req, res) => {
         flagged: Boolean(student.flagged),
         flagNote: student.flag_note || ''
       },
+      visitorCategory,
       validDate: tokenData.valid_date,
       campus: tokenData.campus,
       verifiedAt
@@ -1834,6 +1841,7 @@ app.get('/api/admin/visits', requireAdminAuth, async (req, res) => {
     }
 
     const rows = await listTokensWithStudents(targetCampus, periodStart, periodEnd);
+    const firstVisitTokenIds = await getFirstVerifiedVisitTokenIds(rows.map((row) => row.student_id));
 
     const purposeCounts = {};
     rows.forEach(v => {
@@ -1850,12 +1858,14 @@ app.get('/api/admin/visits', requireAdminAuth, async (req, res) => {
       : rows;
 
     const students = filteredRows.map(v => ({
+      id: v.id,
       name: v.name,
       phone: v.phone,
       purpose: v.purpose,
       campus: v.campus,
       used_at: v.used_at,
-      valid_date: v.valid_date
+      valid_date: v.valid_date,
+      category: firstVisitTokenIds.has(v.id) ? 'First Timer' : 'Returning'
     }));
 
     res.json({ range, start: periodStart, end: periodEnd, count: students.length, students, purposes, campus: targetCampus || 'ALL CAMPUSES' });

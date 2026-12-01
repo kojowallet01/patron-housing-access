@@ -4021,6 +4021,11 @@ html[data-theme="dark"] .admin-login-back:hover {
   background: #fef3c7;
 }
 
+.visitor-category-badge {
+  margin-left: 0;
+  white-space: nowrap;
+}
+
 /* ---- Filters / presets ---- */
 .admin-filters-card {
   display: flex;

@@ -1095,16 +1095,18 @@ export async function findTokenByCode(campus, token, validDate) {
 
 export async function markTokenVerified(id, verifiedAt) {
   if (supabase) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('access_tokens')
       .update({ verified_at: verifiedAt, used_at: verifiedAt })
       .eq('id', id)
-      .is('verified_at', null);
+      .is('verified_at', null)
+      .select('id');
     if (error) throw error;
-    return;
+    return Boolean(data?.length);
   }
-  sqlite.prepare('UPDATE access_tokens SET verified_at = ?, used_at = ? WHERE id = ? AND verified_at IS NULL')
+  const result = sqlite.prepare('UPDATE access_tokens SET verified_at = ?, used_at = ? WHERE id = ? AND verified_at IS NULL')
     .run(verifiedAt, verifiedAt, id);
+  return result.changes > 0;
 }
 
 function flattenTokenRows(rows) {
@@ -1154,6 +1156,49 @@ export async function listTokensWithStudents(campus, start, end) {
      ORDER BY t.verified_at DESC`
   ).all(...params);
   return flattenTokenRows(rows);
+}
+
+export async function getFirstVerifiedVisitTokenIds(studentIds) {
+  const uniqueStudentIds = [...new Set(studentIds.filter(Boolean))];
+  if (uniqueStudentIds.length === 0) return new Set();
+
+  const firstTokenIds = new Set();
+  const seenStudents = new Set();
+
+  if (supabase) {
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from('access_tokens')
+        .select('id,student_id,verified_at')
+        .in('student_id', uniqueStudentIds)
+        .not('verified_at', 'is', null)
+        .order('verified_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error) throw new Error(`Supabase first-visit lookup failed: ${error.message}`);
+
+      for (const token of data || []) {
+        if (seenStudents.has(token.student_id)) continue;
+        seenStudents.add(token.student_id);
+        firstTokenIds.add(token.id);
+      }
+      if ((data || []).length < pageSize || seenStudents.size === uniqueStudentIds.length) break;
+    }
+    return firstTokenIds;
+  }
+
+  const placeholders = uniqueStudentIds.map(() => '?').join(', ');
+  const rows = sqlite.prepare(`SELECT id, student_id
+    FROM access_tokens
+    WHERE student_id IN (${placeholders}) AND verified_at IS NOT NULL
+    ORDER BY verified_at ASC, id ASC`).all(...uniqueStudentIds);
+  for (const token of rows) {
+    if (seenStudents.has(token.student_id)) continue;
+    seenStudents.add(token.student_id);
+    firstTokenIds.add(token.id);
+  }
+  return firstTokenIds;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1459,8 +1504,7 @@ export async function countVerifiedVisitsForStudent(studentId) {
       .eq('student_id', studentId)
       .not('verified_at', 'is', null);
     if (error) {
-      console.warn('Supabase count verified visits error:', error.message || error);
-      return 0;
+      throw new Error(`Supabase verified visit count failed: ${error.message}`);
     }
     return count || 0;
   }

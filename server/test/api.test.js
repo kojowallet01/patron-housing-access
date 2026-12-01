@@ -285,6 +285,12 @@ test('verify-token validates a token', async () => {
   assert.equal(status, 200);
   assert.equal(data.valid, true);
   assert.equal(data.student.name, 'Test Student');
+  assert.equal(data.visitorCategory, 'First Timer');
+
+  const visits = await api('GET', '/api/admin/visits?range=day', null, SUPER_ADMIN_HEADERS);
+  assert.equal(visits.status, 200);
+  const visit = visits.data.students.find((row) => row.phone === '+233 20 000 0001');
+  assert.equal(visit.category, 'First Timer');
 });
 
 test('security session cannot override its campus during token verification', async () => {
@@ -351,6 +357,7 @@ test('re-scanning a token preserves the original check-in time', async () => {
     campus: 'TESANO CAMPUS'
   }, SECURITY_HEADERS);
   assert.equal(first.status, 200);
+  assert.equal(first.data.visitorCategory, 'First Timer');
   const firstVerifiedAt = first.data.verifiedAt;
 
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -360,6 +367,7 @@ test('re-scanning a token preserves the original check-in time', async () => {
     campus: 'TESANO CAMPUS'
   }, SECURITY_HEADERS);
   assert.equal(second.status, 200);
+  assert.equal(second.data.visitorCategory, 'Returning');
   assert.notEqual(second.data.verifiedAt, firstVerifiedAt);
 
   const student = await db.findStudentByPhoneAndCampus('+233 20 000 0002', 'TESANO CAMPUS');

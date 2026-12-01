@@ -133,7 +133,8 @@ function Visitors() {
         (v) =>
           v.name.toLowerCase().includes(term) ||
           (v.phone || '').toLowerCase().includes(term) ||
-          (v.purpose || '').toLowerCase().includes(term)
+          (v.purpose || '').toLowerCase().includes(term) ||
+          (v.category || '').toLowerCase().includes(term)
       )
     }
     return [...rows].sort((a, b) => {
@@ -148,13 +149,14 @@ function Visitors() {
   }, [visitors, searchTerm, sortKey, sortDir])
 
   const exportCSV = () => {
-    const header = ['Name', 'Phone', 'Purpose', 'Campus', 'Entry Time']
+    const header = ['Name', 'Phone', 'Purpose', 'Campus', 'Category', 'Entry Time']
     const rows = filteredVisitors.map((v) =>
       [
         `"${String(v.name || '').replace(/"/g, '""')}"`,
         `"${String(v.phone || '').replace(/"/g, '""')}"`,
         `"${String(v.purpose || '').replace(/"/g, '""')}"`,
         `"${String(v.campus || '').replace(/"/g, '""')}"`,
+        `"${String(v.category || '').replace(/"/g, '""')}"`,
         `"${new Date(v.used_at).toLocaleString()}"`
       ].join(',')
     )
@@ -402,6 +404,7 @@ function Visitors() {
                       <SortHeader label="Name" sortValue="name" />
                       <SortHeader label="Phone" sortValue="phone" />
                       <SortHeader label="Purpose" sortValue="purpose" />
+                      <SortHeader label="Category" sortValue="category" />
                       <SortHeader label="Entry" sortValue="used_at" />
                     </tr>
                   </thead>
@@ -413,6 +416,11 @@ function Visitors() {
                         </td>
                         <td>{visitor.phone || '-'}</td>
                         <td>{visitor.purpose || '-'}</td>
+                        <td>
+                          <span className={`admin-badge visitor-category-badge${visitor.category === 'First Timer' ? ' admin-badge-warning' : ''}`}>
+                            {visitor.category}
+                          </span>
+                        </td>
                         <td>{new Date(visitor.used_at).toLocaleTimeString()}</td>
                       </tr>
                     ))}

@@ -294,6 +294,10 @@ function Security() {
                     <span className="label">Phone:</span>
                     <span className="value">{result.student.phone}</span>
                   </div>
+                  <div className="info-row">
+                    <span className="label">Category:</span>
+                    <span className="value">{result.visitorCategory}</span>
+                  </div>
                   {result.student.purpose && (
                     <div className="info-row">
                       <span className="label">Purpose:</span>
