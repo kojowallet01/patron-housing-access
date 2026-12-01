@@ -10,6 +10,8 @@
     "build": "vite build",
     "test": "node --test server/test/*.test.js",
     "lint": "eslint .",
+    "migrate": "node migrations/run-migrations.js",
+    "migrate:status": "node migrations/run-migrations.js --status",
     "migrate:supabase": "node server/migrate-to-supabase.js",
     "reset:campus-passwords": "node server/reset-campus-passwords.js"
   },
