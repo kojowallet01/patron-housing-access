@@ -14,6 +14,7 @@ import {
   init,
   checkClassScheduleSchema,
   seedInitialTimetables,
+  disableInitialTimetablesForOtherCampuses,
   getSettingSync,
   setSetting,
   createSession,
@@ -2630,7 +2631,8 @@ async function main() {
   await init();
   classScheduleSchemaReady = await checkClassScheduleSchema();
   if (classScheduleSchemaReady) {
-    await seedInitialTimetables(SUB_CAMPUSES);
+    await disableInitialTimetablesForOtherCampuses(SUB_CAMPUSES, DEFAULT_CAMPUS);
+    await seedInitialTimetables([DEFAULT_CAMPUS]);
   }
   startRetentionSchedulePoller();
   startServer(PORT);

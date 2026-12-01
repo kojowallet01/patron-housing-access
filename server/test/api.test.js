@@ -158,6 +158,56 @@ test('initial timetable seeds editable weekly classes once', async () => {
   ));
 });
 
+test('default timetable is hidden outside Tesano while campus-specific schedules remain visible', async () => {
+  await db.seedInitialTimetables(['TESANO CAMPUS', 'LEGON CAMPUS']);
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  await db.disableInitialTimetablesForOtherCampuses([
+    'TESANO CAMPUS',
+    'LEGON CAMPUS'
+  ], 'TESANO CAMPUS');
+
+  const tesanoClasses = await db.listClassSchedules('TESANO CAMPUS');
+  assert.equal(tesanoClasses.filter((item) => item.status === 'published').length, 19);
+
+  const legonTerms = await db.listAcademicTerms('LEGON CAMPUS');
+  assert.equal(legonTerms.find((item) => item.id === 'initial-term-legon-campus').status, 'inactive');
+  const legonInitialClasses = await db.listClassSchedules('LEGON CAMPUS', 'initial-term-legon-campus');
+  assert.ok(legonInitialClasses.every((item) => item.status === 'disabled'));
+
+  const customTerm = {
+    id: 'legon-custom-term',
+    campus: 'LEGON CAMPUS',
+    name: 'Legon Term',
+    start_date: today,
+    end_date: dateOffset(today, 365),
+    status: 'active',
+    created_at: now,
+    updated_at: now
+  };
+  await db.saveAcademicTerm(customTerm);
+  await db.saveClassSchedule({
+    id: 'legon-custom-class',
+    term_id: customTerm.id,
+    campus: 'LEGON CAMPUS',
+    title: 'Legon Campus Class',
+    description: '',
+    day_of_week: 2,
+    start_time: '10:00',
+    end_time: '11:00',
+    classroom: 'Legon Room',
+    capacity: 20,
+    instructor: '',
+    status: 'published',
+    created_at: now,
+    updated_at: now
+  });
+
+  const response = await api('GET', '/api/classes?campus=LEGON%20CAMPUS');
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.data.classes.map((item) => item.id), ['legon-custom-class']);
+});
+
 test('register creates a student', async () => {
   const { status, data } = await api('POST', '/api/register', {
     name: 'Test Student',

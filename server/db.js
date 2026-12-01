@@ -1872,6 +1872,35 @@ export async function seedInitialTimetables(campuses) {
   }
 }
 
+export async function disableInitialTimetablesForOtherCampuses(campuses, retainedCampus) {
+  const updatedAt = new Date().toISOString();
+  for (const campus of campuses) {
+    if (campus === retainedCampus) continue;
+
+    const campusSlug = campus.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const termId = `initial-term-${campusSlug}`;
+    const classIdPattern = `initial-class-${campusSlug}-%`;
+
+    if (supabase) {
+      const { error: termError } = await supabase.from('academic_terms')
+        .update({ status: 'inactive', updated_at: updatedAt })
+        .eq('id', termId).eq('campus', campus);
+      if (termError) throw new Error(`Supabase initial term deactivation failed: ${termError.message}`);
+
+      const { error: classError } = await supabase.from('class_schedules')
+        .update({ status: 'disabled', updated_at: updatedAt })
+        .eq('campus', campus).like('id', classIdPattern);
+      if (classError) throw new Error(`Supabase initial class deactivation failed: ${classError.message}`);
+      continue;
+    }
+
+    sqlite.prepare(`UPDATE academic_terms SET status = 'inactive', updated_at = ?
+      WHERE id = ? AND campus = ?`).run(updatedAt, termId, campus);
+    sqlite.prepare(`UPDATE class_schedules SET status = 'disabled', updated_at = ?
+      WHERE campus = ? AND id LIKE ?`).run(updatedAt, campus, classIdPattern);
+  }
+}
+
 export async function createClassBooking(booking, today) {
   if (supabase) {
     const { data, error } = await supabase.rpc('create_class_booking', {
