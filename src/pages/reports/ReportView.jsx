@@ -44,12 +44,13 @@ export default function ReportView({ range, title, subtitle }) {
 
   const exportCSV = () => {
     if (!data?.students?.length) return
-    const header = ['Name', 'Phone', 'Purpose', 'Campus', 'Check-in Time']
+    const header = ['Name', 'Phone', 'Purpose', 'Campus', 'Category', 'Check-in Time']
     const rows = data.students.map(s => [
       `"${String(s.name || '').replace(/"/g, '""')}"`,
       `"${String(s.phone || '').replace(/"/g, '""')}"`,
       `"${String(s.purpose || '').replace(/"/g, '""')}"`,
       `"${String(s.campus || '').replace(/"/g, '""')}"`,
+      `"${String(s.category || '').replace(/"/g, '""')}"`,
       `"${new Date(s.used_at).toLocaleString()}"`
     ])
     const csv = [header.join(','), ...rows.map(r => r.join(','))].join('\n')
@@ -65,6 +66,9 @@ export default function ReportView({ range, title, subtitle }) {
   }
 
   const uniqueVisitors = data?.students ? new Set(data.students.map(s => s.phone)).size : 0
+  const firstTimers = data?.students
+    ? data.students.filter(student => student.category === 'First Timer').length
+    : 0
 
   const filteredStudents = useMemo(() => {
     const rows = data?.students || []
@@ -73,7 +77,8 @@ export default function ReportView({ range, title, subtitle }) {
     return rows.filter(s =>
       (s.name || '').toLowerCase().includes(term) ||
       (s.phone || '').toLowerCase().includes(term) ||
-      (s.purpose || '').toLowerCase().includes(term)
+      (s.purpose || '').toLowerCase().includes(term) ||
+      (s.category || '').toLowerCase().includes(term)
     )
   }, [data, searchTerm])
 
@@ -131,6 +136,10 @@ export default function ReportView({ range, title, subtitle }) {
           <div className="admin-stat-value">{data ? uniqueVisitors : '--'}</div>
         </div>
         <div className="admin-stat-card">
+          <div className="admin-stat-label">First Timers</div>
+          <div className="admin-stat-value">{data ? firstTimers : '--'}</div>
+        </div>
+        <div className="admin-stat-card">
           <div className="admin-stat-label">Period Start</div>
           <div className="admin-stat-value admin-stat-value-sm">{data?.start || '--'}</div>
         </div>
@@ -184,7 +193,7 @@ export default function ReportView({ range, title, subtitle }) {
             <Search size={16} strokeWidth={2} />
             <input
               type="text"
-              placeholder="Search by name, phone, or purpose..."
+              placeholder="Search by name, phone, purpose, or category..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -206,6 +215,7 @@ export default function ReportView({ range, title, subtitle }) {
                   <th>Phone</th>
                   <th>Purpose</th>
                   <th>Campus</th>
+                  <th>Category</th>
                   <th>Check-in Time</th>
                 </tr>
               </thead>
@@ -218,12 +228,19 @@ export default function ReportView({ range, title, subtitle }) {
                       <td>{student.phone || '-'}</td>
                       <td>{student.purpose || '-'}</td>
                       <td>{student.campus || activeCampus}</td>
+                      <td>
+                        {student.category ? (
+                          <span className={`admin-badge visitor-category-badge${student.category === 'First Timer' ? ' admin-badge-warning' : ''}`}>
+                            {student.category}
+                          </span>
+                        ) : '-'}
+                      </td>
                       <td>{new Date(student.used_at).toLocaleString()}</td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" className="admin-empty-state">
+                    <td colSpan="7" className="admin-empty-state">
                       {searchTerm.trim() ? 'No visitors match your search.' : 'No signups recorded for this range.'}
                     </td>
                   </tr>
@@ -232,7 +249,7 @@ export default function ReportView({ range, title, subtitle }) {
               {filteredStudents.length > 0 && (
                 <tfoot>
                   <tr className="admin-table-footer">
-                    <td colSpan="3">Total ({filteredStudents.length} visits)</td>
+                    <td colSpan="4">Total ({filteredStudents.length} visits)</td>
                     <td colSpan="3">{uniqueVisitors} unique visitors</td>
                   </tr>
                 </tfoot>
