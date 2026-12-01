@@ -13,6 +13,7 @@ process.env.NODE_ENV = 'production';
 process.env.ALLOW_UNAUTHENTICATED = 'true';
 process.env.SUPER_ADMIN_TOKEN = 'test-super-admin-token';
 process.env.SECURITY_TOKEN = 'test-security-token';
+process.env.CAMPUS_ADMIN_TOKENS = JSON.stringify({ 'TESANO CAMPUS': 'test-tesano-admin-token' });
 process.env.PORT = '0';
 
 const SUPER_ADMIN_HEADERS = {
@@ -21,6 +22,10 @@ const SUPER_ADMIN_HEADERS = {
 };
 const SECURITY_HEADERS = {
   'x-security-token': 'test-security-token',
+  'x-campus': 'TESANO CAMPUS'
+};
+const CAMPUS_ADMIN_HEADERS = {
+  'x-admin-token': 'test-tesano-admin-token',
   'x-campus': 'TESANO CAMPUS'
 };
 
@@ -232,6 +237,52 @@ test('verify-token validates a token', async () => {
   assert.equal(data.student.name, 'Test Student');
 });
 
+test('security session cannot override its campus during token verification', async () => {
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  const securitySessionId = 'tesano-security-session';
+  await db.createSession({
+    id: securitySessionId,
+    role: 'security',
+    campus: 'TESANO CAMPUS',
+    is_super_admin: false,
+    created_at: now,
+    expires_at: new Date(Date.now() + 60_000).toISOString()
+  });
+
+  await db.insertStudent({
+    id: 'legon-security-scope-student',
+    name: 'Legon Security Scope Student',
+    phone: '+233 20 000 0191',
+    purpose: 'Security campus scope test',
+    campus: 'LEGON CAMPUS',
+    created_at: now
+  });
+  await db.insertToken({
+    id: 'legon-security-scope-token',
+    student_id: 'legon-security-scope-student',
+    campus: 'LEGON CAMPUS',
+    token: '8191',
+    valid_date: today,
+    created_at: now,
+    used_at: now,
+    verified_at: null
+  });
+
+  const response = await api('POST', '/api/verify-token', {
+    token: '8191',
+    campus: 'LEGON CAMPUS'
+  }, {
+    Cookie: `aifsp_session=${securitySessionId}`,
+    Origin: new URL(baseUrl).origin
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal(response.data.valid, false);
+  const token = await db.findTokenByCode('LEGON CAMPUS', '8191', today);
+  assert.equal(token.verified_at, null);
+});
+
 test('re-scanning a token preserves the original check-in time', async () => {
   const reg = await api('POST', '/api/register', {
     name: 'Rescan Student',
@@ -316,6 +367,40 @@ test('admin can flag and unflag a student', async () => {
   assert.equal(unflag.status, 200);
   row = await db.findStudentById(student.id);
   assert.equal(Boolean(row.flagged), false);
+});
+
+test('campus admin cannot access another campus student records', async () => {
+  const now = new Date().toISOString();
+  const student = {
+    id: 'legon-admin-scope-student',
+    name: 'Legon Admin Scope Student',
+    phone: '+233 20 000 0192',
+    purpose: 'Admin campus scope test',
+    campus: 'LEGON CAMPUS',
+    created_at: now
+  };
+  await db.insertStudent(student);
+
+  const flag = await api('POST', `/api/admin/students/${student.id}/flag`, {
+    flagged: true,
+    note: 'Should not be applied'
+  }, CAMPUS_ADMIN_HEADERS);
+  assert.equal(flag.status, 404);
+
+  const update = await api('PUT', `/api/admin/students/${student.id}`, {
+    name: 'Unauthorized Update'
+  }, CAMPUS_ADMIN_HEADERS);
+  assert.equal(update.status, 404);
+
+  const visits = await api('GET', `/api/admin/students/${student.id}/visits`, null, CAMPUS_ADMIN_HEADERS);
+  assert.equal(visits.status, 404);
+
+  const remove = await api('DELETE', `/api/admin/students/${student.id}`, null, CAMPUS_ADMIN_HEADERS);
+  assert.equal(remove.status, 404);
+
+  const unchanged = await db.findStudentById(student.id);
+  assert.equal(unchanged.name, student.name);
+  assert.equal(Boolean(unchanged.flagged), false);
 });
 
 test('admin export returns backup structure', async () => {

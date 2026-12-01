@@ -803,6 +803,15 @@ function getAdminTargetCampus(req, overrideCampus) {
   return req.userCampus;
 }
 
+async function findAdminScopedStudent(req, studentId) {
+  const student = await findStudentById(studentId);
+  const targetCampus = getAdminTargetCampus(req);
+  if (!student || (targetCampus && student.campus !== targetCampus)) {
+    return null;
+  }
+  return student;
+}
+
 async function requireSecurityAuth(req, res, next) {
   try {
     const campus = resolveCampusName(req.get('x-campus') || req.body?.campus || req.query?.campus || DEFAULT_CAMPUS);
@@ -1086,7 +1095,9 @@ app.post('/api/scan-entry', async (req, res) => {
 app.post('/api/verify-token', requireSecurityAuth, async (req, res) => {
   try {
     const { token, campus } = req.body;
-    const campusName = resolveCampusName(campus || req.userCampus || DEFAULT_CAMPUS);
+    const campusName = resolveCampusName(
+      req.isSuperAdmin ? (campus || req.userCampus || DEFAULT_CAMPUS) : (req.userCampus || DEFAULT_CAMPUS)
+    );
     const normalizedToken = String(token || '').trim().toUpperCase();
     if (!ACCESS_TOKEN_PATTERN.test(normalizedToken)) {
       return res.status(400).json({ valid: false, error: 'Token must be a 4-digit code' });
@@ -2420,7 +2431,7 @@ app.post('/api/admin/students', requireAdminAuth, async (req, res) => {
 app.post('/api/admin/students/:id/flag', requireAdminAuth, async (req, res) => {
   try {
     const { flagged, note } = req.body || {};
-    const student = await findStudentById(req.params.id);
+    const student = await findAdminScopedStudent(req, req.params.id);
     if (!student) {
       return res.status(404).json({ error: 'Student not found' });
     }
@@ -2440,12 +2451,8 @@ app.post('/api/admin/students/:id/sms-preference', requireAdminAuth, async (req,
     return res.status(400).json({ error: 'opted_out must be a boolean.' });
   }
   try {
-    const student = await findStudentById(req.params.id);
+    const student = await findAdminScopedStudent(req, req.params.id);
     if (!student) return res.status(404).json({ error: 'Student not found.' });
-    const targetCampus = getAdminTargetCampus(req);
-    if (targetCampus && student.campus !== targetCampus) {
-      return res.status(404).json({ error: 'Student not found in this campus.' });
-    }
     await updateStudent(student.id, {
       name: student.name,
       phone: student.phone,
@@ -2462,7 +2469,7 @@ app.post('/api/admin/students/:id/sms-preference', requireAdminAuth, async (req,
 app.put('/api/admin/students/:id', requireAdminAuth, async (req, res) => {
   try {
     const { name, phone, purpose } = req.body || {};
-    const student = await findStudentById(req.params.id);
+    const student = await findAdminScopedStudent(req, req.params.id);
     if (!student) {
       return res.status(404).json({ error: 'Student not found' });
     }
@@ -2497,7 +2504,7 @@ app.put('/api/admin/students/:id', requireAdminAuth, async (req, res) => {
 
 app.delete('/api/admin/students/:id', requireAdminAuth, async (req, res) => {
   try {
-    const student = await findStudentById(req.params.id);
+    const student = await findAdminScopedStudent(req, req.params.id);
     if (!student) {
       return res.status(404).json({ error: 'Student not found' });
     }
@@ -2517,7 +2524,7 @@ app.delete('/api/admin/students/:id', requireAdminAuth, async (req, res) => {
 
 app.get('/api/admin/students/:id/visits', requireAdminAuth, async (req, res) => {
   try {
-    const student = await findStudentById(req.params.id);
+    const student = await findAdminScopedStudent(req, req.params.id);
     if (!student) {
       return res.status(404).json({ error: 'Student not found' });
     }
