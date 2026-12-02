@@ -450,7 +450,7 @@ function RegisterPage() {
             </div>
           )}
 
-          <h2>{token.returning ? 'Access Granted!' : 'Registration Complete!'}</h2>
+          <h2 aria-live="polite">{token.returning ? 'Access Granted!' : 'Registration Complete!'}</h2>
           <p className="welcome-text">
             {token.returning ? 'Welcome back, ' : 'Welcome, '}<strong>{token.student?.name}</strong>
           </p>
@@ -469,7 +469,7 @@ function RegisterPage() {
             📱 <strong>Show this QR code or 4-digit code to security at the entrance.</strong>
           </div>
 
-          {statusMessage && <div className="alert alert-success">{statusMessage}</div>}
+          {statusMessage && <div className="alert alert-success" role="status" aria-live="polite">{statusMessage}</div>}
           {error && <div className="alert alert-error" role="alert">{error}</div>}
 
           <div className="token-details">
@@ -615,12 +615,13 @@ function RegisterPage() {
         <p>{campusName} • Facility Access</p>
       </div>
 
-      <div className="mobile-content">
-        {/* Tab switcher for frictionless returning check-ins */}
-        <div className="entry-mode-switch">
+      <main className="mobile-content">
+        <h2 className="check-in-heading">Visitor check-in</h2>
+        <div className="entry-mode-switch" role="group" aria-label="Choose check-in option">
           <button
             type="button"
             className={`entry-mode-tab ${mode === 'quick' ? 'active' : ''}`}
+            aria-pressed={mode === 'quick'}
             onClick={() => { setMode('quick'); setError(null); }}
           >
             ⚡ Quick Pass (Returning)
@@ -628,6 +629,7 @@ function RegisterPage() {
           <button
             type="button"
             className={`entry-mode-tab ${mode === 'new' ? 'active' : ''}`}
+            aria-pressed={mode === 'new'}
             onClick={() => { setMode('new'); setError(null); }}
           >
             📝 First-Time Visitor
@@ -635,13 +637,13 @@ function RegisterPage() {
         </div>
 
         {statusMessage && (
-          <div className="alert alert-success">
+          <div className="alert alert-success" role="status" aria-live="polite">
             {statusMessage}
           </div>
         )}
 
         {error && (
-          <div className="alert alert-error">
+          <div className="alert alert-error" role="alert" aria-live="assertive">
             <p>{error}</p>
             {mode === 'quick' && error.includes('not registered') && (
               <button
@@ -662,7 +664,7 @@ function RegisterPage() {
 
         {mode === 'quick' ? (
           /* QUICK PASS FOR RETURNING PATRONS */
-          <form onSubmit={handleQuickSubmit} className="mobile-form">
+          <form onSubmit={handleQuickSubmit} className="mobile-form" aria-label="Returning visitor check-in">
             <div className="quick-pass-banner">
               <h3>⚡ Rapid Entrance</h3>
               <p>Enter your phone number to receive your authorized access code instantly.</p>
@@ -676,7 +678,8 @@ function RegisterPage() {
                 value={quickPhone}
                 onChange={(e) => setQuickPhone(e.target.value)}
                 placeholder="e.g. 024 123 4567"
-                autoFocus
+                autoComplete="tel"
+                inputMode="tel"
                 required
               />
             </div>
@@ -702,125 +705,135 @@ function RegisterPage() {
           </form>
         ) : (
           /* FIRST-TIME VISITOR REGISTRATION */
-          <form onSubmit={handleNewSubmit} className="mobile-form">
+          <form onSubmit={handleNewSubmit} className="mobile-form" aria-label="First-time visitor registration">
             <div className="form-group class-registration-picker">
-              <label>1. Choose your class session *</label>
-              <p className="field-description">
+              <p id="class-picker-label" className="form-group-label">1. Choose your class session *</p>
+              <p id="class-picker-help" className="field-description">
                 Pick a day to see its classes. This books a class only; campus entry still requires the normal daily access code and verification.
               </p>
-              {classesLoading ? (
-                <p className="class-empty-state">Loading the active class timetable…</p>
-              ) : classScheduleError ? (
-                <p className="class-empty-state">
-                  Class registration is temporarily unavailable. The timetable database migration may need to be applied. Please contact an administrator.
-                </p>
-              ) : !classTerm ? (
-                <p className="class-empty-state">No active academic term is available for this campus. An administrator must activate a term before registration can continue.</p>
-              ) : classSchedules.length === 0 ? (
-                <p className="class-empty-state">There are no published classes available for registration.</p>
-              ) : (
-                <>
-                  <div className="class-registration-day-tabs" aria-label="Filter classes by day">
-                    {[...new Set(classSchedules.map((schedule) => schedule.day_of_week))]
-                      .sort((a, b) => a - b)
-                      .map((day) => (
-                        <button
-                          key={day}
-                          type="button"
-                          className={`class-registration-day-tab ${selectedClassDay === day ? 'active' : ''}`}
-                          aria-pressed={selectedClassDay === day}
-                          onClick={() => setSelectedClassDay(day)}
-                        >
-                          {CLASS_DAYS[day].slice(0, 3)}
-                          <span>{classSchedules.filter((schedule) => schedule.day_of_week === day).length}</span>
-                        </button>
-                      ))}
-                  </div>
-                  <p className="class-registration-selection-count" aria-live="polite">
-                    {Object.values(selectedClassBookings).filter(Boolean).length
-                      ? `${Object.values(selectedClassBookings).filter(Boolean).length} class session${Object.values(selectedClassBookings).filter(Boolean).length === 1 ? '' : 's'} selected`
-                      : 'Select at least one class to continue'}
+              <div
+                role="group"
+                aria-labelledby="class-picker-label"
+                aria-describedby="class-picker-help"
+                aria-required="true"
+              >
+                {classesLoading ? (
+                  <p className="class-empty-state">Loading the active class timetable…</p>
+                ) : classScheduleError ? (
+                  <p className="class-empty-state">
+                    Class registration is temporarily unavailable. The timetable database migration may need to be applied. Please contact an administrator.
                   </p>
-                  {Object.entries(selectedClassBookings)
-                    .filter(([, selected]) => selected)
-                    .map(([classId]) => {
-                      const schedule = classSchedules.find((item) => item.id === classId)
-                      if (!schedule) return null
-                      return (
-                        <div className="class-registration-selected-item" key={classId}>
-                          {schedule.title} · {CLASS_DAYS[schedule.day_of_week]} · {classDates[classId]}
-                        </div>
-                      )
-                    })}
-                  <div className="class-registration-options">
-                    {classSchedules
-                      .filter((schedule) => schedule.day_of_week === selectedClassDay)
-                      .map((classSchedule) => {
-                        const availability = classAvailability[`${classSchedule.id}:${classDates[classSchedule.id]}`]
-                        return (
-                          <div
-                            className={`class-registration-option ${selectedClassBookings[classSchedule.id] ? 'selected' : ''}`}
-                            key={classSchedule.id}
+                ) : !classTerm ? (
+                  <p className="class-empty-state">No active academic term is available for this campus. An administrator must activate a term before registration can continue.</p>
+                ) : classSchedules.length === 0 ? (
+                  <p className="class-empty-state">There are no published classes available for registration.</p>
+                ) : (
+                  <>
+                    <div className="class-registration-day-tabs" role="group" aria-label="Filter classes by day">
+                      {[...new Set(classSchedules.map((schedule) => schedule.day_of_week))]
+                        .sort((a, b) => a - b)
+                        .map((day) => (
+                          <button
+                            key={day}
+                            type="button"
+                            className={`class-registration-day-tab ${selectedClassDay === day ? 'active' : ''}`}
+                            aria-pressed={selectedClassDay === day}
+                            aria-label={`${CLASS_DAYS[day]} classes, ${classSchedules.filter((schedule) => schedule.day_of_week === day).length}`}
+                            onClick={() => setSelectedClassDay(day)}
                           >
-                            <label className="class-registration-choice">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(selectedClassBookings[classSchedule.id])}
-                                onChange={(event) => setSelectedClassBookings((current) => ({
-                                  ...current,
-                                  [classSchedule.id]: event.target.checked
-                                }))}
-                              />
-                              <span>
-                                <strong>{classSchedule.title}</strong>
-                                <small>
-                                  {classSchedule.start_time}–{classSchedule.end_time} · {classSchedule.classroom}
-                                </small>
-                                {classSchedule.instructor && <small>Instructor: {classSchedule.instructor}</small>}
-                              </span>
-                            </label>
-                            <small className={!availability
-                              ? 'class-availability-pending'
-                              : availability.available ? 'class-availability-open' : 'class-availability-closed'}>
-                              {availability
-                                ? availability.available
-                                  ? `${availability.remainingCapacity} seat${availability.remainingCapacity === 1 ? '' : 's'} available`
-                                  : availability.reason
-                                : 'Checking availability…'}
-                            </small>
-                            {selectedClassBookings[classSchedule.id] && (
-                              <label className="class-registration-date">
-                                Class date
-                                <input
-                                  type="date"
-                                  min={earliestClassDate}
-                                  max={classTerm.end_date}
-                                  value={classDates[classSchedule.id] || ''}
-                                  required
-                                  onChange={(event) => setClassDates((current) => ({
-                                    ...current,
-                                    [classSchedule.id]: event.target.value
-                                  }))}
-                                />
-                              </label>
-                            )}
+                            {CLASS_DAYS[day].slice(0, 3)}
+                            <span>{classSchedules.filter((schedule) => schedule.day_of_week === day).length}</span>
+                          </button>
+                        ))}
+                    </div>
+                    <p className="class-registration-selection-count" aria-live="polite">
+                      {Object.values(selectedClassBookings).filter(Boolean).length
+                        ? `${Object.values(selectedClassBookings).filter(Boolean).length} class session${Object.values(selectedClassBookings).filter(Boolean).length === 1 ? '' : 's'} selected`
+                        : 'Select at least one class to continue'}
+                    </p>
+                    {Object.entries(selectedClassBookings)
+                      .filter(([, selected]) => selected)
+                      .map(([classId]) => {
+                        const schedule = classSchedules.find((item) => item.id === classId)
+                        if (!schedule) return null
+                        return (
+                          <div className="class-registration-selected-item" key={classId}>
+                            {schedule.title} · {CLASS_DAYS[schedule.day_of_week]} · {classDates[classId]}
                           </div>
                         )
                       })}
-                  </div>
-                </>
-              )}
+                    <div className="class-registration-options">
+                      {classSchedules
+                        .filter((schedule) => schedule.day_of_week === selectedClassDay)
+                        .map((classSchedule) => {
+                          const availability = classAvailability[`${classSchedule.id}:${classDates[classSchedule.id]}`]
+                          return (
+                            <div
+                              className={`class-registration-option ${selectedClassBookings[classSchedule.id] ? 'selected' : ''}`}
+                              key={classSchedule.id}
+                            >
+                              <label className="class-registration-choice">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(selectedClassBookings[classSchedule.id])}
+                                  onChange={(event) => setSelectedClassBookings((current) => ({
+                                    ...current,
+                                    [classSchedule.id]: event.target.checked
+                                  }))}
+                                />
+                                <span>
+                                  <strong>{classSchedule.title}</strong>
+                                  <small>
+                                    {classSchedule.start_time}–{classSchedule.end_time} · {classSchedule.classroom}
+                                  </small>
+                                  {classSchedule.instructor && <small>Instructor: {classSchedule.instructor}</small>}
+                                </span>
+                              </label>
+                              <small className={!availability
+                                ? 'class-availability-pending'
+                                : availability.available ? 'class-availability-open' : 'class-availability-closed'}>
+                                {availability
+                                  ? availability.available
+                                    ? `${availability.remainingCapacity} seat${availability.remainingCapacity === 1 ? '' : 's'} available`
+                                    : availability.reason
+                                  : 'Checking availability…'}
+                              </small>
+                              {selectedClassBookings[classSchedule.id] && (
+                                <label className="class-registration-date">
+                                  Class date
+                                  <input
+                                    type="date"
+                                    min={earliestClassDate}
+                                    max={classTerm.end_date}
+                                    value={classDates[classSchedule.id] || ''}
+                                    required
+                                    onChange={(event) => setClassDates((current) => ({
+                                      ...current,
+                                      [classSchedule.id]: event.target.value
+                                    }))}
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          )
+                        })}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="form-group">
               <label htmlFor="reg-dob">2. Date of birth *</label>
-              <p className="field-description">Enter your date of birth to complete registration.</p>
+              <p id="reg-dob-help" className="field-description">Enter your date of birth to complete registration.</p>
               <input
                 id="reg-dob"
                 type="date"
                 name="dateOfBirth"
+                autoComplete="bday"
                 value={formData.dateOfBirth}
                 max={accraDateString()}
+                aria-describedby="reg-dob-help"
                 onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
                 required
               />
@@ -828,12 +841,14 @@ function RegisterPage() {
 
             <div className="form-group">
               <label htmlFor="reg-name">3. Full Name *</label>
-              <p className="field-description">Identifies everyone using the facility and ensures safety.</p>
+              <p id="reg-name-help" className="field-description">Identifies everyone using the facility and ensures safety.</p>
               <input
                 id="reg-name"
                 type="text"
                 name="name"
+                autoComplete="name"
                 value={formData.name}
+                aria-describedby="reg-name-help"
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
                 placeholder="e.g. Kwesi Mensah"
@@ -842,12 +857,15 @@ function RegisterPage() {
 
             <div className="form-group">
               <label htmlFor="reg-phone">4. Phone Number *</label>
-              <p className="field-description">Used for quick return passes and facility notifications.</p>
+              <p id="reg-phone-help" className="field-description">Used for quick return passes and facility notifications.</p>
               <input
                 id="reg-phone"
                 type="tel"
                 name="phone"
+                autoComplete="tel"
                 value={formData.phone}
+                aria-describedby="reg-phone-help"
+                inputMode="tel"
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 required
                 placeholder="e.g. 024 123 4567"
@@ -855,10 +873,10 @@ function RegisterPage() {
             </div>
 
             <div className="form-group">
-              <label>5. Purpose of Your Visit *</label>
-              <p className="field-description">Helps us maintain ideal room capacity and services.</p>
+              <p id="purpose-label" className="form-group-label">5. Purpose of Your Visit *</p>
+              <p id="purpose-help" className="field-description">Helps us maintain ideal room capacity and services.</p>
 
-              <div className="radio-group">
+              <div className="radio-group" role="radiogroup" aria-labelledby="purpose-label" aria-describedby="purpose-help" aria-required="true">
                 {[
                   'Personal Study',
                   'Institute Class',
@@ -879,15 +897,19 @@ function RegisterPage() {
                 ))}
 
                 {formData.purpose === 'Other' && (
-                  <input
-                    type="text"
-                    name="purposeOther"
-                    value={formData.purposeOther}
-                    onChange={(e) => setFormData({ ...formData, purposeOther: e.target.value })}
-                    placeholder="Please specify your purpose"
-                    className="other-input"
-                    required
-                  />
+                  <>
+                    <label htmlFor="purpose-other">Please specify your purpose *</label>
+                    <input
+                      id="purpose-other"
+                      type="text"
+                      name="purposeOther"
+                      value={formData.purposeOther}
+                      onChange={(e) => setFormData({ ...formData, purposeOther: e.target.value })}
+                      placeholder="e.g. Meet with an advisor"
+                      className="other-input"
+                      required
+                    />
+                  </>
                 )}
               </div>
             </div>
@@ -921,7 +943,7 @@ function RegisterPage() {
             Invalid registration link. Please scan the QR code displayed at the facility entrance.
           </div>
         )}
-      </div>
+      </main>
     </div>
   )
 }

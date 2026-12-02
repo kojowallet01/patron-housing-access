@@ -43,7 +43,20 @@ function Security() {
   }
 
   const setDigit = (index, value) => {
-    const clean = value.replace(/\D/g, '').slice(0, 1)
+    const digits = value.replace(/\D/g, '').slice(0, 4)
+    if (digits.length > 1) {
+      setTokenDigits((previous) => {
+        const next = [...previous]
+        digits.split('').forEach((digit, offset) => {
+          if (index + offset < next.length) next[index + offset] = digit
+        })
+        return next
+      })
+      digitRefs[Math.min(index + digits.length, 4) - 1].current?.focus()
+      return
+    }
+
+    const clean = digits
     setTokenDigits(prev => {
       const next = [...prev]
       next[index] = clean
@@ -189,7 +202,7 @@ function Security() {
           <p>{CAMPUS_INSTITUTE_NAME} • {activeCampus}</p>
         </div>
         <div className="security-content">
-          <div className="loading">Loading workspace...</div>
+          <div className="loading" role="status">Loading workspace...</div>
         </div>
       </div>
     )
@@ -222,8 +235,8 @@ function Security() {
             <p className="instruction">Scan the student's QR code, or enter the access code manually below.</p>
 
             <div className="manual-entry">
-              <label htmlFor="token-digit-0" className="token-label">Or enter the 4-digit code manually</label>
-              <div className="token-digit-group">
+              <p id="token-entry-label" className="token-label">Or enter the 4-digit code manually</p>
+              <div className="token-digit-group" role="group" aria-labelledby="token-entry-label">
                 {tokenDigits.map((digit, index) => (
                   <input
                     key={index}
@@ -232,19 +245,19 @@ function Security() {
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    maxLength={1}
+                    maxLength={index === 0 ? 4 : 1}
                     value={digit}
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
                     onChange={(e) => setDigit(index, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(e, index)}
                     onPaste={handlePasteDigits}
-                    aria-label={`Digit ${index + 1}`}
-                    autoFocus={index === 0}
-                    autoComplete="off"
+                    aria-label={`Access code digit ${index + 1} of 4`}
                     className="token-digit-input"
                   />
                 ))}
               </div>
               <button
+                type="button"
                 className="btn btn-verify token-verify-button"
                 onClick={() => handleVerify()}
                 disabled={verifying || tokenDigits.join('').length !== 4}
@@ -255,16 +268,23 @@ function Security() {
 
             <div className="scan-toggle">
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={() => setScanning(s => !s)}
+                aria-expanded={scanning}
+                aria-controls="security-qr-scanner"
               >
                 {scanning ? '✕ Stop Scanner' : '📷 Scan QR Code'}
               </button>
             </div>
 
-            {scanning && (
-              <div id="security-qr-scanner" className="qr-scanner" />
-            )}
+            <div
+              id="security-qr-scanner"
+              className="qr-scanner"
+              role="region"
+              aria-label="QR code camera scanner"
+              hidden={!scanning}
+            />
 
             <div className="security-tip">
               <p>💡 You can use the camera to scan the student's token, or type the 4-digit code into the boxes above.</p>
@@ -273,8 +293,8 @@ function Security() {
         ) : (
           <div className="verify-result">
             {result.valid ? (
-              <div className="result-granted">
-                <div className="result-icon">✅</div>
+              <div className="result-granted" role="status" aria-live="polite" aria-atomic="true">
+                <div className="result-icon" aria-hidden="true">✅</div>
                 <h2>ACCESS GRANTED</h2>
 
                 {result.student.flagged && (
@@ -312,18 +332,18 @@ function Security() {
 
                 <p className="auto-reset">Automatically resetting in 5 seconds...</p>
                 
-                <button className="btn btn-secondary" onClick={handleReset}>
+                <button type="button" className="btn btn-secondary" onClick={handleReset}>
                   Verify Another
                 </button>
               </div>
             ) : (
-              <div className="result-denied">
-                <div className="result-icon">❌</div>
+              <div className="result-denied" role="alert" aria-live="assertive" aria-atomic="true">
+                <div className="result-icon" aria-hidden="true">❌</div>
                 <h2>ACCESS DENIED</h2>
                 <div className="error-message">
                   {result.error || 'Invalid or expired token'}
                 </div>
-                <button className="btn btn-primary" onClick={handleReset}>
+                <button type="button" className="btn btn-primary" onClick={handleReset}>
                   Try Again
                 </button>
               </div>

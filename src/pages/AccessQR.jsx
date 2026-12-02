@@ -51,18 +51,18 @@ function AccessQR() {
         </header>
 
         {error && (
-          <div className="alert alert-error login-alert">{error}</div>
+          <div className="alert alert-error login-alert" role="alert">{error}</div>
         )}
 
         <h2 className="access-qr-heading">Scan to Get Access Into Building</h2>
 
         <div className="qr-container access-qr-container">
           {loading && !qrCode ? (
-            <div className="loading">Loading access QR code...</div>
+            <div className="loading" role="status">Loading access QR code...</div>
           ) : (
             qrCode && (
               qrCode.registrationUrl ? (
-                <a href={qrCode.registrationUrl} target="_blank" rel="noreferrer" className="qr-link">
+                <a href={qrCode.registrationUrl} target="_blank" rel="noopener noreferrer" className="qr-link" aria-label={`Open the ${campus} registration form in a new tab`}>
                   <img
                     src={qrCode.qrCodeUrl || qrCode.qrCode}
                     alt="Scan to register and get access"
@@ -94,7 +94,7 @@ function AccessQR() {
         </div>
 
         {qrCode?.registrationUrl && (
-          <a href={qrCode.registrationUrl} target="_blank" rel="noreferrer" className="btn btn-primary registration-link">
+          <a href={qrCode.registrationUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary registration-link" aria-label={`Open the ${campus} registration form in a new tab`}>
             Open Registration Form
           </a>
         )}
