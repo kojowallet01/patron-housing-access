@@ -520,7 +520,7 @@ function Visitors() {
       {showNewSignupList && (
         <div className="modal-overlay" onClick={() => setShowNewSignupList(false)}>
           <div
-            className="modal admin-modal admin-modal-lg"
+            className="modal admin-modal admin-modal-lg admin-new-signups-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-signups-title"
@@ -544,7 +544,7 @@ function Visitors() {
             {newSignupStudents.length === 0 ? (
               <div className="admin-empty-state">No new signups in this period.</div>
             ) : (
-              <div className="admin-table-scroll">
+              <div className="admin-table-scroll admin-new-signups-scroll">
                 <table className="admin-table">
                   <thead>
                     <tr>
