@@ -23,7 +23,7 @@ const HOUR_LABELS = ['12a','1a','2a','3a','4a','5a','6a','7a','8a','9a','10a','1
 function Visitors() {
   const { activeCampus, refreshKey } = useAdminContext()
   const [visitors, setVisitors] = useState([])
-  const [students, setStudents] = useState([])
+  const [newSignupStudents, setNewSignupStudents] = useState([])
   const [rangeInfo, setRangeInfo] = useState(null)
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -47,15 +47,18 @@ function Visitors() {
       if (preset === 'custom' && customStart && customEnd) {
         url = `${API_URL}/admin/visits?start=${customStart}&end=${customEnd}&campus=${encodeURIComponent(activeCampus)}`
       }
-      const [visitsRes, studentsRes] = await Promise.all([
-        fetch(url, { headers: authHeaders }),
-        fetch(`${API_URL}/admin/students`, { headers: authHeaders })
-      ])
+      const visitsRes = await fetch(url, { headers: authHeaders })
       if (!visitsRes.ok) return
       const visitsData = await visitsRes.json()
-      const studentsData = await studentsRes.json()
+      const signupsUrl = `${API_URL}/admin/new-signups?start=${visitsData.start}&end=${visitsData.end}&campus=${encodeURIComponent(activeCampus)}`
+      const signupsRes = await fetch(signupsUrl, { headers: authHeaders })
+      if (!signupsRes.ok) {
+        const errorData = await signupsRes.json().catch(() => ({}))
+        throw new Error(errorData.error || 'Failed to fetch new signups')
+      }
+      const signupsData = await signupsRes.json()
       setVisitors(visitsData.students || [])
-      setStudents(studentsData.students || [])
+      setNewSignupStudents(signupsData.students || [])
       setRangeInfo(visitsData)
     } catch (error) {
       console.error('Error fetching visitors:', error)
@@ -72,16 +75,6 @@ function Visitors() {
     const interval = setInterval(() => fetchVisitors(), 15000)
     return () => clearInterval(interval)
   }, [fetchVisitors])
-
-  const newSignupStudents = useMemo(() => {
-    if (!rangeInfo?.start || !rangeInfo?.end) return []
-    return students
-      .filter((student) => {
-        const created = (student.created_at || '').slice(0, 10)
-        return created >= rangeInfo.start && created <= rangeInfo.end
-      })
-      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
-  }, [students, rangeInfo])
 
   const analytics = useMemo(() => {
     const peakHours = Array(24).fill(0)

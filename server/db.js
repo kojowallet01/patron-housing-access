@@ -719,6 +719,48 @@ export async function listStudents(campus) {
   return sqlite.prepare(`SELECT * FROM students ${campusFilter} ORDER BY created_at DESC`).all(...params);
 }
 
+function canonicalizePhone(phone) {
+  let normalized = String(phone || '').replace(/\D/g, '');
+  if (normalized.startsWith('0')) normalized = `233${normalized.slice(1)}`;
+  return normalized;
+}
+
+export async function listFirstRegistrationSignups(campus, start, end) {
+  let rows;
+  if (supabase) {
+    rows = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from('students')
+        .select('id, name, phone, purpose, campus, created_at')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) break;
+    }
+  } else {
+    rows = sqlite.prepare('SELECT id, name, phone, purpose, campus, created_at FROM students ORDER BY created_at ASC, id ASC').all();
+  }
+
+  const firstRegistrationByPhone = new Map();
+  for (const row of rows) {
+    const phone = canonicalizePhone(row.phone);
+    if (phone && !firstRegistrationByPhone.has(phone)) {
+      firstRegistrationByPhone.set(phone, row);
+    }
+  }
+
+  return [...firstRegistrationByPhone.values()]
+    .filter((row) => {
+      const signupDate = String(row.created_at || '').slice(0, 10);
+      return (!campus || row.campus === campus) && signupDate >= start && signupDate <= end;
+    })
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+}
+
 export async function countStudents(campus) {
   if (supabase) {
     let query = supabase.from('students').select('id', { count: 'exact', head: true });

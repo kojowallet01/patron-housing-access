@@ -26,6 +26,7 @@ import {
   registerStudentWithClassBookings,
   markClassBookingCalendarAdded,
   listStudents,
+  listFirstRegistrationSignups,
   countNewStudents,
   updateStudentFlag,
   updateStudent,
@@ -914,6 +915,7 @@ app.get('/api', (req, res) => {
       '/api/admin/classes/analytics',
       '/api/admin/today',
       '/api/admin/students',
+      '/api/admin/new-signups',
       '/api/admin/stats',
       '/api/admin/visits',
       '/api/admin/retention',
@@ -1804,6 +1806,31 @@ app.get('/api/admin/students', requireAdminAuth, async (req, res) => {
   } catch (error) {
     console.error('Admin query error:', error);
     res.status(500).json({ error: 'Failed to fetch students' });
+  }
+});
+
+app.get('/api/admin/new-signups', requireAdminAuth, async (req, res) => {
+  try {
+    const { start, end, campus } = req.query;
+    if (!start || !end ||
+        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(start) ||
+        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(end) ||
+        start > end) {
+      return res.status(400).json({ error: 'A valid date range is required. Use YYYY-MM-DD.' });
+    }
+
+    const targetCampus = getAdminTargetCampus(req, campus);
+    const students = await listFirstRegistrationSignups(targetCampus, start, end);
+    res.json({
+      count: students.length,
+      students,
+      start,
+      end,
+      campus: targetCampus || 'ALL CAMPUSES'
+    });
+  } catch (error) {
+    console.error('New signups query error:', error);
+    res.status(500).json({ error: 'Failed to fetch new signups' });
   }
 });
 

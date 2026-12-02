@@ -339,6 +339,64 @@ test('security session cannot override its campus during token verification', as
   assert.equal(token.verified_at, null);
 });
 
+test('new signups include only first-ever phone registrations and stay campus-scoped', async () => {
+  const today = '2020-01-02';
+  const yesterday = dateOffset(today, -1);
+  await db.insertStudent({
+    id: 'signup-history-tesano',
+    name: 'Earlier Tesano Registration',
+    phone: '0244 000 291',
+    purpose: 'Historical registration',
+    campus: 'TESANO CAMPUS',
+    created_at: `${yesterday}T12:00:00.000Z`
+  });
+  await db.insertStudent({
+    id: 'signup-duplicate-legon',
+    name: 'Later Legon Duplicate',
+    phone: '+233 244 000 291',
+    purpose: 'Duplicate registration',
+    campus: 'LEGON CAMPUS',
+    created_at: `${today}T09:00:00.000Z`
+  });
+  await db.insertStudent({
+    id: 'signup-unique-legon',
+    name: 'First Legon Registration',
+    phone: '0244 000 292',
+    purpose: 'First registration',
+    campus: 'LEGON CAMPUS',
+    created_at: `${today}T10:00:00.000Z`
+  });
+  await db.insertStudent({
+    id: 'signup-unique-tesano',
+    name: 'First Tesano Registration',
+    phone: '0244 000 293',
+    purpose: 'First registration',
+    campus: 'TESANO CAMPUS',
+    created_at: `${today}T11:00:00.000Z`
+  });
+
+  const legon = await api(
+    'GET',
+    `/api/admin/new-signups?start=${today}&end=${today}&campus=LEGON%20CAMPUS`,
+    null,
+    { ...SUPER_ADMIN_HEADERS, 'x-campus': 'LEGON CAMPUS' }
+  );
+  assert.equal(legon.status, 200);
+  assert.deepEqual(legon.data.students.map((student) => student.id), ['signup-unique-legon']);
+
+  const scopedRequest = await api(
+    'GET',
+    `/api/admin/new-signups?start=${yesterday}&end=${today}&campus=LEGON%20CAMPUS`,
+    null,
+    CAMPUS_ADMIN_HEADERS
+  );
+  assert.equal(scopedRequest.status, 200);
+  assert.deepEqual(
+    scopedRequest.data.students.map((student) => student.id),
+    ['signup-unique-tesano', 'signup-history-tesano']
+  );
+});
+
 test('re-scanning a token preserves the original check-in time', async () => {
   const reg = await api('POST', '/api/register', {
     name: 'Rescan Student',
