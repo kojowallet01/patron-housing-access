@@ -131,6 +131,8 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
+  if (db?.closeDatabase) db.closeDatabase();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
 test('production refuses to start without persistent Supabase configuration', () => {
