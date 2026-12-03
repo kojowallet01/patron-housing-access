@@ -13,6 +13,10 @@ import { promisify } from 'util';
 import {
   init,
   checkClassScheduleSchema,
+  checkClassReminderSchema,
+  setClassRemindersOptIn,
+  claimDueClassReminders,
+  updateClassReminderStatus,
   seedInitialTimetables,
   disableInitialTimetablesForOtherCampuses,
   getSettingSync,
@@ -81,6 +85,7 @@ import { sendSingle, sendBulk, health as smsHealth, getConfig as getSmsConfig, f
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 let classScheduleSchemaReady = true;
+let classRemindersSchemaReady = true;
 const CLASS_SCHEDULE_SETUP_ERROR =
   'Class registration is not configured in the database yet. Ask an administrator to run supabase/class-schedule-migration.sql, then restart the server.';
 const CAMPUS_INSTITUTE_NAME = process.env.CAMPUS_INSTITUTE_NAME || 'ACCRA INSTITUTE FACULTY STUDENT PORTAL';
@@ -1216,10 +1221,54 @@ app.get('/api/classes/bookings', async (req, res) => {
       return res.status(404).json({ error: 'No student registration matches that name, phone number, and campus.' });
     }
     const bookings = await listClassBookings({ campus, studentId: student.id });
-    return res.json({ bookings });
+    return res.json({
+      bookings,
+      classRemindersOptIn: Boolean(student.class_reminders_opt_in),
+      smsOptOut: Boolean(student.sms_opt_out),
+      classRemindersAvailable: classRemindersSchemaReady
+    });
   } catch (error) {
     console.error('Student class booking lookup failed:', error);
     return res.status(500).json({ error: 'Unable to load class bookings.' });
+  }
+});
+
+app.post('/api/classes/reminder-preference', async (req, res) => {
+  try {
+    if (!classScheduleSchemaReady) return res.status(503).json({ error: CLASS_SCHEDULE_SETUP_ERROR });
+    if (!classRemindersSchemaReady) {
+      return res.status(503).json({
+        error: 'Class reminder preferences are not configured yet. An administrator must run supabase/class-reminders-migration.sql.'
+      });
+    }
+
+    const { name, phone, campus: requestedCampus, opted_in: optedIn } = req.body || {};
+    const campus = resolveCampusName(requestedCampus || DEFAULT_CAMPUS);
+    const normalizedPhone = String(phone || '').trim();
+    if (!normalizedPhone || !validatePhone(normalizedPhone) || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Enter your registered name and phone number.' });
+    }
+    if (typeof optedIn !== 'boolean') {
+      return res.status(400).json({ error: 'Choose whether to receive class reminder SMS messages.' });
+    }
+
+    const student = await findStudentByPhoneAndCampus(normalizedPhone, campus);
+    if (!student || student.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+      return res.status(404).json({ error: 'No student registration matches that name, phone number, and campus.' });
+    }
+    if (optedIn && student.sms_opt_out) {
+      return res.status(409).json({ error: 'Your account has SMS messages turned off. Contact campus staff to update that preference first.' });
+    }
+    const updated = await setClassRemindersOptIn(student.id, optedIn);
+    if (!updated) return res.status(409).json({ error: 'Unable to update your reminder preference. Please try again.' });
+    return res.json({
+      success: true,
+      classRemindersOptIn: optedIn,
+      smsOptOut: Boolean(student.sms_opt_out)
+    });
+  } catch (error) {
+    console.error('Class reminder preference update failed:', error);
+    return res.status(500).json({ error: 'Unable to update your class reminder preference.' });
   }
 });
 
@@ -2166,6 +2215,56 @@ function startRetentionSchedulePoller() {
   pollScheduledRetentionCampaigns();
 }
 
+let classReminderPoller;
+let classReminderPollInProgress = false;
+async function pollDueClassReminders() {
+  if (!classRemindersSchemaReady || classReminderPollInProgress) return;
+  const smsConfig = getSmsConfig();
+  if (!smsConfig.enabled || !smsConfig.configured) return;
+
+  classReminderPollInProgress = true;
+  try {
+    const now = new Date().toISOString();
+    const dueReminders = await claimDueClassReminders(now);
+    for (const { booking, student } of dueReminders) {
+      const message = fillTemplate(
+        'Hi {name}, reminder: {classTitle} at {campus} is scheduled for {classDate} at {startTime} in {classroom}. To stop class reminders, turn them off on the Class Bookings page.',
+        {
+          name: student.name,
+          campus: student.campus,
+          classTitle: booking.class_title_snapshot,
+          classDate: booking.class_date,
+          startTime: booking.start_time_snapshot,
+          classroom: booking.classroom_snapshot
+        }
+      );
+      const result = await sendSingle({ to: student.phone, message });
+      const reminderStatus = result.sent ? 'accepted' : result.skipped ? 'skipped' : 'failed';
+      await updateClassReminderStatus(booking.id, reminderStatus);
+      const historyWarning = await persistSmsLogs([createSmsLog(
+        result,
+        student,
+        student.campus,
+        'class-reminder-24h',
+        smsConfig.provider,
+        new Date().toISOString()
+      )]);
+      if (historyWarning) console.error(`Class reminder history warning for booking ${booking.id}: ${historyWarning}`);
+    }
+  } catch (error) {
+    console.error('Class reminder polling failed:', error);
+  } finally {
+    classReminderPollInProgress = false;
+  }
+}
+
+function startClassReminderPoller() {
+  if (classReminderPoller || !classRemindersSchemaReady) return;
+  classReminderPoller = setInterval(pollDueClassReminders, 30_000);
+  classReminderPoller.unref();
+  pollDueClassReminders();
+}
+
 app.post('/api/feedback', async (req, res) => {
   try {
     const { phone, campus, rating, category, comment, studentId } = req.body || {};
@@ -2667,11 +2766,16 @@ function startServer(port, host = '0.0.0.0', attemptsLeft = 10) {
 async function main() {
   await init();
   classScheduleSchemaReady = await checkClassScheduleSchema();
+  classRemindersSchemaReady = await checkClassReminderSchema();
   if (classScheduleSchemaReady) {
     await disableInitialTimetablesForOtherCampuses(SUB_CAMPUSES, DEFAULT_CAMPUS);
     await seedInitialTimetables([DEFAULT_CAMPUS]);
   }
+  if (!classRemindersSchemaReady) {
+    console.warn('Class SMS reminders are disabled. Run supabase/class-reminders-migration.sql to enable them.');
+  }
   startRetentionSchedulePoller();
+  startClassReminderPoller();
   startServer(PORT);
 }
 

@@ -56,7 +56,8 @@ function createSqliteTables() {
     date_of_birth TEXT,
     campus TEXT NOT NULL DEFAULT 'TESANO CAMPUS',
     created_at TEXT NOT NULL,
-    sms_opt_out INTEGER NOT NULL DEFAULT 0
+    sms_opt_out INTEGER NOT NULL DEFAULT 0,
+    class_reminders_opt_in INTEGER NOT NULL DEFAULT 0
   )`).run();
 
   try {
@@ -205,7 +206,10 @@ function createSqliteTables() {
     instructor_snapshot TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    calendar_added_at TEXT
+    calendar_added_at TEXT,
+    reminder_status TEXT NOT NULL DEFAULT 'pending',
+    reminder_attempts INTEGER NOT NULL DEFAULT 0,
+    reminder_last_attempt_at TEXT
   )`).run();
 
   sqlite.prepare(`CREATE TABLE IF NOT EXISTS class_attendance (
@@ -235,6 +239,15 @@ function createSqliteTables() {
   if (!classBookingColumns.includes('calendar_added_at')) {
     sqlite.prepare('ALTER TABLE class_bookings ADD COLUMN calendar_added_at TEXT').run();
   }
+  if (!classBookingColumns.includes('reminder_status')) {
+    sqlite.prepare("ALTER TABLE class_bookings ADD COLUMN reminder_status TEXT NOT NULL DEFAULT 'pending'").run();
+  }
+  if (!classBookingColumns.includes('reminder_attempts')) {
+    sqlite.prepare('ALTER TABLE class_bookings ADD COLUMN reminder_attempts INTEGER NOT NULL DEFAULT 0').run();
+  }
+  if (!classBookingColumns.includes('reminder_last_attempt_at')) {
+    sqlite.prepare('ALTER TABLE class_bookings ADD COLUMN reminder_last_attempt_at TEXT').run();
+  }
 
   const classBookingsTable = sqlite.prepare(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'class_bookings'"
@@ -260,17 +273,22 @@ function createSqliteTables() {
             instructor_snapshot TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
-            calendar_added_at TEXT
+            calendar_added_at TEXT,
+            reminder_status TEXT NOT NULL DEFAULT 'pending',
+            reminder_attempts INTEGER NOT NULL DEFAULT 0,
+            reminder_last_attempt_at TEXT
           );
           INSERT INTO class_bookings_rebook (
             id, class_id, student_id, campus, class_date, status, class_title_snapshot,
             description_snapshot, day_of_week_snapshot, start_time_snapshot, end_time_snapshot,
-            classroom_snapshot, instructor_snapshot, created_at, updated_at, calendar_added_at
+            classroom_snapshot,             instructor_snapshot, created_at, updated_at, calendar_added_at,
+            reminder_status, reminder_attempts, reminder_last_attempt_at
           )
           SELECT
             id, class_id, student_id, campus, class_date, status, class_title_snapshot,
             description_snapshot, day_of_week_snapshot, start_time_snapshot, end_time_snapshot,
-            classroom_snapshot, instructor_snapshot, created_at, updated_at, calendar_added_at
+            classroom_snapshot,             instructor_snapshot, created_at, updated_at, calendar_added_at,
+            reminder_status, reminder_attempts, reminder_last_attempt_at
           FROM class_bookings;
           DROP TABLE class_bookings;
           ALTER TABLE class_bookings_rebook RENAME TO class_bookings;
@@ -284,6 +302,9 @@ function createSqliteTables() {
   const studentColumns = sqlite.prepare('PRAGMA table_info(students)').all().map((column) => column.name);
   if (!studentColumns.includes('sms_opt_out')) {
     sqlite.prepare('ALTER TABLE students ADD COLUMN sms_opt_out INTEGER NOT NULL DEFAULT 0').run();
+  }
+  if (!studentColumns.includes('class_reminders_opt_in')) {
+    sqlite.prepare('ALTER TABLE students ADD COLUMN class_reminders_opt_in INTEGER NOT NULL DEFAULT 0').run();
   }
   const smsLogColumns = sqlite.prepare('PRAGMA table_info(sms_logs)').all().map((column) => column.name);
   if (!smsLogColumns.includes('recipient_id')) sqlite.prepare('ALTER TABLE sms_logs ADD COLUMN recipient_id TEXT').run();
@@ -585,7 +606,12 @@ export async function findStudentByPhoneAndCampus(phone, campus) {
       console.error('Supabase student lookup failed:', error.message || error);
       return null;
     }
-    return data ? { ...data, flagged: Boolean(data.flagged) } : null;
+    return data ? {
+      ...data,
+      flagged: Boolean(data.flagged),
+      sms_opt_out: Boolean(data.sms_opt_out),
+      class_reminders_opt_in: Boolean(data.class_reminders_opt_in)
+    } : null;
   }
   return sqlite.prepare('SELECT * FROM students WHERE phone = ? AND campus = ?').get(phone.trim(), campus) || null;
 }
@@ -597,7 +623,12 @@ export async function findStudentById(id) {
       console.error('Supabase student lookup failed:', error.message || error);
       return null;
     }
-    return data ? { ...data, flagged: Boolean(data.flagged), sms_opt_out: Boolean(data.sms_opt_out) } : null;
+    return data ? {
+      ...data,
+      flagged: Boolean(data.flagged),
+      sms_opt_out: Boolean(data.sms_opt_out),
+      class_reminders_opt_in: Boolean(data.class_reminders_opt_in)
+    } : null;
   }
   return sqlite.prepare('SELECT * FROM students WHERE id = ?').get(id) || null;
 }
@@ -613,7 +644,8 @@ export async function insertStudent(student) {
     created_at: student.created_at,
     flagged: student.flagged ? 1 : 0,
     flag_note: student.flag_note || null,
-    sms_opt_out: student.sms_opt_out ? 1 : 0
+    sms_opt_out: student.sms_opt_out ? 1 : 0,
+    class_reminders_opt_in: student.class_reminders_opt_in ? 1 : 0
   };
 
   if (supabase) {
@@ -622,10 +654,147 @@ export async function insertStudent(student) {
     return student;
   }
 
-  sqlite.prepare(`INSERT INTO students (id, name, phone, purpose, date_of_birth, campus, created_at, sms_opt_out)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(student.id, student.name, student.phone, student.purpose, student.date_of_birth || null, student.campus, student.created_at, student.sms_opt_out ? 1 : 0);
+  sqlite.prepare(`INSERT INTO students (id, name, phone, purpose, date_of_birth, campus, created_at, sms_opt_out, class_reminders_opt_in)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(
+      student.id, student.name, student.phone, student.purpose, student.date_of_birth || null,
+      student.campus, student.created_at, student.sms_opt_out ? 1 : 0, student.class_reminders_opt_in ? 1 : 0
+    );
   return student;
+}
+
+export async function setClassRemindersOptIn(studentId, optedIn) {
+  if (supabase) {
+    const { data, error } = await supabase.from('students')
+      .update({ class_reminders_opt_in: optedIn ? 1 : 0 })
+      .eq('id', studentId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw new Error(`Supabase class reminder preference update failed: ${error.message}`);
+    return Boolean(data);
+  }
+  const result = sqlite.prepare('UPDATE students SET class_reminders_opt_in = ? WHERE id = ?')
+    .run(optedIn ? 1 : 0, studentId);
+  return result.changes === 1;
+}
+
+export async function checkClassReminderSchema() {
+  if (supabase) {
+    const [studentsResult, bookingsResult] = await Promise.all([
+      supabase.from('students').select('class_reminders_opt_in').limit(1),
+      supabase.from('class_bookings')
+        .select('reminder_status,reminder_attempts,reminder_last_attempt_at')
+        .limit(1)
+    ]);
+    return !studentsResult.error && !bookingsResult.error;
+  }
+  return true;
+}
+
+export async function claimDueClassReminders(now, limit = 100) {
+  const nowMs = Date.parse(now);
+  const retryBefore = new Date(nowMs - 15 * 60 * 1000).toISOString();
+  const today = now.slice(0, 10);
+  const lastReminderDate = new Date(nowMs + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let candidates;
+
+  if (supabase) {
+    const { data, error } = await supabase.from('class_bookings')
+      .select('*')
+      .eq('status', 'booked')
+      .gte('class_date', today)
+      .lte('class_date', lastReminderDate)
+      .order('class_date')
+      .order('start_time_snapshot')
+      .limit(limit);
+    if (error) throw new Error(`Supabase due class reminder query failed: ${error.message}`);
+    const rows = data || [];
+    if (!rows.length) return [];
+    const studentIds = [...new Set(rows.map((row) => row.student_id))];
+    const { data: students, error: studentsError } = await supabase.from('students')
+      .select('id,name,phone,campus,sms_opt_out,class_reminders_opt_in')
+      .in('id', studentIds);
+    if (studentsError) throw new Error(`Supabase class reminder recipients query failed: ${studentsError.message}`);
+    const byId = new Map((students || []).map((student) => [student.id, student]));
+    candidates = rows.map((booking) => ({ booking, student: byId.get(booking.student_id) }));
+  } else {
+    candidates = sqlite.prepare(`SELECT b.*, s.name AS student_name, s.phone AS student_phone,
+      s.campus AS student_campus, s.sms_opt_out AS student_sms_opt_out,
+      s.class_reminders_opt_in AS student_class_reminders_opt_in
+      FROM class_bookings b
+      JOIN students s ON s.id = b.student_id
+      WHERE b.status = 'booked' AND b.class_date BETWEEN ? AND ?
+      ORDER BY b.class_date, b.start_time_snapshot
+      LIMIT ?`).all(today, lastReminderDate, limit).map((row) => ({
+      booking: row,
+      student: {
+        id: row.student_id,
+        name: row.student_name,
+        phone: row.student_phone,
+        campus: row.student_campus,
+        sms_opt_out: Boolean(row.student_sms_opt_out),
+        class_reminders_opt_in: Boolean(row.student_class_reminders_opt_in)
+      }
+    }));
+  }
+
+  const claimed = [];
+  for (const { booking, student } of candidates) {
+    if (!student || !student.class_reminders_opt_in || student.sms_opt_out) continue;
+    const classStart = Date.parse(`${booking.class_date}T${booking.start_time_snapshot}:00.000Z`);
+    const reminderAt = classStart - 24 * 60 * 60 * 1000;
+    if (!Number.isFinite(classStart) || classStart <= nowMs || reminderAt > nowMs) continue;
+    const status = booking.reminder_status || 'pending';
+    const attempts = Number(booking.reminder_attempts || 0);
+    const lastAttempt = booking.reminder_last_attempt_at || '';
+    const retryable = status === 'pending' ||
+      ((status === 'failed' || status === 'sending') && attempts < 3 && lastAttempt <= retryBefore);
+    if (!retryable) continue;
+
+    const nextAttempt = attempts + 1;
+    let updated;
+    if (supabase) {
+      let query = supabase.from('class_bookings')
+        .update({
+          reminder_status: 'sending',
+          reminder_attempts: nextAttempt,
+          reminder_last_attempt_at: now
+        })
+        .eq('id', booking.id)
+        .eq('status', 'booked')
+        .eq('reminder_status', status)
+        .eq('reminder_attempts', attempts);
+      if (lastAttempt) query = query.eq('reminder_last_attempt_at', lastAttempt);
+      else query = query.is('reminder_last_attempt_at', null);
+      const { data, error } = await query.select('id').maybeSingle();
+      if (error) throw new Error(`Supabase class reminder claim failed: ${error.message}`);
+      updated = Boolean(data);
+    } else {
+      const result = sqlite.prepare(`UPDATE class_bookings
+        SET reminder_status = 'sending', reminder_attempts = ?, reminder_last_attempt_at = ?
+        WHERE id = ? AND status = 'booked' AND reminder_status = ? AND reminder_attempts = ?
+          AND reminder_last_attempt_at IS ?`)
+        .run(nextAttempt, now, booking.id, status, attempts, lastAttempt || null);
+      updated = result.changes === 1;
+    }
+
+    if (updated) claimed.push({ booking: { ...booking, reminder_attempts: nextAttempt }, student });
+  }
+  return claimed;
+}
+
+export async function updateClassReminderStatus(bookingId, status) {
+  const updatedAt = new Date().toISOString();
+  if (supabase) {
+    const { error } = await supabase.from('class_bookings')
+      .update({ reminder_status: status, updated_at: updatedAt })
+      .eq('id', bookingId)
+      .eq('reminder_status', 'sending');
+    if (error) throw new Error(`Supabase class reminder status update failed: ${error.message}`);
+    return;
+  }
+  sqlite.prepare(`UPDATE class_bookings SET reminder_status = ?, updated_at = ?
+    WHERE id = ? AND reminder_status = 'sending'`).run(status, updatedAt, bookingId);
 }
 
 export async function registerStudentWithClassBookings(student, bookings, today, currentTime) {

@@ -6866,6 +6866,40 @@ html[data-theme="dark"] .feedback-input {
   box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
 }
 
+.class-reminder-preference {
+  display: grid;
+  gap: 12px;
+}
+
+.class-reminder-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.class-reminder-toggle input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: #2563eb;
+}
+
+.class-reminder-toggle span {
+  display: grid;
+  gap: 5px;
+  line-height: 1.45;
+}
+
+.class-reminder-toggle small {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .class-panel-heading {
   display: flex;
   justify-content: space-between;
@@ -7204,6 +7238,14 @@ html[data-theme="dark"] .class-admin-row,
 html[data-theme="dark"] .class-term-row {
   background: #1e293b;
   border-color: #334155;
+}
+
+html[data-theme="dark"] .class-reminder-toggle {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .class-reminder-toggle small {
+  color: #94a3b8;
 }
 
 html[data-theme="dark"] .class-student-card h3,

@@ -1410,3 +1410,87 @@ test('rescheduling and cancelling classes preserve snapshots and notify affected
   });
   assert.equal(rebookedAfterCancellation.status, 201);
 });
+
+test('class reminder preferences default off and due reminders are claimed once', async () => {
+  const campus = 'TESANO CAMPUS';
+  const today = new Date().toISOString().slice(0, 10);
+  const phone = '+233 20 999 0199';
+  const name = 'Class Reminder Student';
+  const registered = await api('POST', '/api/register', {
+    name,
+    phone,
+    purpose: 'Class reminder test',
+    campus
+  });
+  assert.equal(registered.status, 200);
+
+  const initialLookup = await api('GET', `/api/classes/bookings?phone=${encodeURIComponent(phone)}&name=${encodeURIComponent(name)}&campus=${encodeURIComponent(campus)}`);
+  assert.equal(initialLookup.status, 200);
+  assert.equal(initialLookup.data.classRemindersOptIn, false);
+
+  const optedIn = await api('POST', '/api/classes/reminder-preference', {
+    name,
+    phone,
+    campus,
+    opted_in: true
+  });
+  assert.equal(optedIn.status, 200);
+  assert.equal(optedIn.data.classRemindersOptIn, true);
+
+  const term = (await db.listAcademicTerms(campus)).find((item) => item.status === 'active');
+  assert.ok(term);
+  const weekday = (new Date(`${today}T00:00:00.000Z`).getUTCDay() + 1) % 7;
+  const classBody = {
+    term_id: term.id,
+    title: 'Class Reminder Test Course',
+    description: 'Reminder eligibility test',
+    day_of_week: weekday,
+    start_time: '15:00',
+    end_time: '16:00',
+    classroom: 'Reminder Test Room',
+    capacity: 20,
+    status: 'published'
+  };
+  const createdClass = await api('POST', '/api/admin/classes', classBody, SUPER_ADMIN_HEADERS);
+  assert.equal(createdClass.status, 200);
+  const classDate = nextWeekdayDate(weekday, dateOffset(today, 1));
+  const booked = await api('POST', '/api/classes/bookings', {
+    classId: createdClass.data.class.id,
+    classDate,
+    name,
+    phone,
+    campus
+  });
+  assert.equal(booked.status, 201);
+
+  const reminderTime = new Date(`${classDate}T15:00:00.000Z`);
+  reminderTime.setTime(reminderTime.getTime() - 24 * 60 * 60 * 1000);
+  const due = await db.claimDueClassReminders(reminderTime.toISOString());
+  assert.equal(due.length, 1);
+  assert.equal(due[0].booking.id, booked.data.booking.id);
+  assert.equal(due[0].booking.reminder_attempts, 1);
+
+  const duplicateClaim = await db.claimDueClassReminders(reminderTime.toISOString());
+  assert.equal(duplicateClaim.length, 0);
+
+  const smsOptOut = await api('POST', `/api/admin/students/${registered.data.studentId}/sms-preference`, {
+    opted_out: true
+  }, SUPER_ADMIN_HEADERS);
+  assert.equal(smsOptOut.status, 200);
+  const refusedOptIn = await api('POST', '/api/classes/reminder-preference', {
+    name,
+    phone,
+    campus,
+    opted_in: true
+  });
+  assert.equal(refusedOptIn.status, 409);
+
+  const optedOut = await api('POST', '/api/classes/reminder-preference', {
+    name,
+    phone,
+    campus,
+    opted_in: false
+  });
+  assert.equal(optedOut.status, 200);
+  assert.equal(optedOut.data.classRemindersOptIn, false);
+});

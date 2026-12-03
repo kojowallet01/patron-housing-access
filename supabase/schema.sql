@@ -19,6 +19,7 @@ create table if not exists public.students (
   flagged    integer not null default 0,
   flag_note  text,
   sms_opt_out integer not null default 0,
+  class_reminders_opt_in integer not null default 0,
   unique (phone, campus)
 );
 
@@ -125,7 +126,10 @@ create table if not exists public.class_bookings (
   instructor_snapshot  text not null default '',
   created_at            text not null,
   updated_at             text not null,
-  calendar_added_at      text
+  calendar_added_at      text,
+  reminder_status        text not null default 'pending',
+  reminder_attempts      integer not null default 0,
+  reminder_last_attempt_at text
 );
 
 create table if not exists public.class_attendance (
@@ -163,6 +167,11 @@ create index if not exists idx_sms_logs_provider_message_id on public.sms_logs (
 create index if not exists idx_retention_schedules_status_run_at on public.retention_schedules (status, run_at);
 create unique index if not exists idx_academic_terms_one_active on public.academic_terms (campus) where status = 'active';
 alter table public.class_bookings add column if not exists calendar_added_at text;
+alter table public.students add column if not exists class_reminders_opt_in integer not null default 0;
+alter table public.class_bookings
+  add column if not exists reminder_status text not null default 'pending',
+  add column if not exists reminder_attempts integer not null default 0,
+  add column if not exists reminder_last_attempt_at text;
 alter table public.class_bookings
   drop constraint if exists class_bookings_class_id_student_id_class_date_key;
 create unique index if not exists idx_class_bookings_one_active_per_date
@@ -170,6 +179,8 @@ create unique index if not exists idx_class_bookings_one_active_per_date
 create index if not exists idx_class_schedules_term_status on public.class_schedules (term_id, status);
 create index if not exists idx_class_bookings_campus_date on public.class_bookings (class_date, status);
 create index if not exists idx_class_bookings_student_date on public.class_bookings (student_id, class_date);
+create index if not exists idx_class_bookings_reminders on public.class_bookings (class_date, start_time_snapshot)
+  where status = 'booked' and reminder_status in ('pending', 'failed', 'sending');
 create index if not exists idx_class_attendance_date_status on public.class_attendance (class_date, status);
 
 alter table public.settings enable row level security;

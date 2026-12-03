@@ -139,6 +139,12 @@ they are included in send responses. Return-visit metrics count verified visits
 after an accepted campaign message; they show association, not proof that the
 SMS caused the return.
 
+Class reminders are separate from retention messages and are off by default.
+Students can opt in or out on the `/classes` booking page. When SMS is enabled,
+the server attempts one reminder 24 hours before each booked class; existing
+general SMS opt-outs are always honored. Provider acceptance does not confirm
+handset delivery.
+
 ## Class timetable and attendance
 
 Class bookings are separate from campus access. Students use `/classes` to view
@@ -189,6 +195,11 @@ initial term and seeds the editable starter timetable for campuses without an
 existing term. If a campus already has terms but none is active, an admin must
 activate one in `/admin/classes`. New projects can use the updated
 `supabase/schema.sql`.
+For an existing Supabase project, also run
+`supabase/class-reminders-migration.sql` after the class schedule migration.
+Until it is applied, the class booking page indicates that reminders are
+unavailable and the reminder sender remains disabled. Reminders require the SMS
+provider configuration described above.
 
 ## Security hardening
 

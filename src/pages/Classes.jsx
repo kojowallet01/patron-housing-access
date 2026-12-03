@@ -45,6 +45,10 @@ function Classes() {
   const [phone, setPhone] = useState('')
   const [bookings, setBookings] = useState([])
   const [bookingLookupDone, setBookingLookupDone] = useState(false)
+  const [classRemindersOptIn, setClassRemindersOptIn] = useState(false)
+  const [smsOptOut, setSmsOptOut] = useState(false)
+  const [classRemindersAvailable, setClassRemindersAvailable] = useState(true)
+  const [savingReminderPreference, setSavingReminderPreference] = useState(false)
   const [loading, setLoading] = useState(true)
   const [timetableUnavailable, setTimetableUnavailable] = useState(false)
   const [submittingClass, setSubmittingClass] = useState('')
@@ -121,11 +125,39 @@ function Classes() {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Unable to load bookings.')
       setBookings(result.bookings || [])
+      setClassRemindersOptIn(Boolean(result.classRemindersOptIn))
+      setSmsOptOut(Boolean(result.smsOptOut))
+      setClassRemindersAvailable(result.classRemindersAvailable !== false)
       setBookingLookupDone(true)
     } catch (loadError) {
       setError(loadError.message)
       setBookings([])
       setBookingLookupDone(false)
+    }
+  }
+
+  const updateReminderPreference = async (event) => {
+    const optedIn = event.target.checked
+    setSavingReminderPreference(true)
+    setError('')
+    setMessage('')
+    try {
+      const response = await fetch(`${API_URL}/classes/reminder-preference`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), campus, opted_in: optedIn })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Unable to update your reminder preference.')
+      setClassRemindersOptIn(Boolean(result.classRemindersOptIn))
+      setSmsOptOut(Boolean(result.smsOptOut))
+      setMessage(optedIn
+        ? 'You are opted in to 24-hour class reminder text messages.'
+        : 'Class reminder text messages are turned off.')
+    } catch (preferenceError) {
+      setError(preferenceError.message)
+    } finally {
+      setSavingReminderPreference(false)
     }
   }
 
@@ -330,6 +362,33 @@ function Classes() {
 
       {bookingLookupDone && bookings.length === 0 && (
         <section className="class-student-panel"><p className="class-empty-state">No class bookings found for this name, phone number, and campus.</p></section>
+      )}
+
+      {bookingLookupDone && (
+        <section className="class-student-panel class-reminder-preference">
+          <label className="class-reminder-toggle">
+            <input
+              type="checkbox"
+              checked={classRemindersOptIn}
+              onChange={updateReminderPreference}
+              disabled={savingReminderPreference || !classRemindersAvailable || (smsOptOut && !classRemindersOptIn)}
+            />
+            <span>
+              <strong>Text me a reminder 24 hours before my booked classes</strong>
+              <small>Optional. Standard SMS charges may apply. You can turn reminders off here at any time.</small>
+            </span>
+          </label>
+          {!classRemindersAvailable && (
+            <p className="class-empty-state" role="status">
+              SMS reminders are not configured yet. Please check back after the campus system has been updated.
+            </p>
+          )}
+          {smsOptOut && (
+            <p className="class-empty-state" role="status">
+              SMS is turned off for your account, so class reminders cannot be sent. Contact campus staff if you want to change your SMS preference.
+            </p>
+          )}
+        </section>
       )}
 
       {bookingLookupDone && bookings.length > 0 && (
