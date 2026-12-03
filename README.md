@@ -53,6 +53,11 @@ This will start:
 
 3. Open your browser to `http://localhost:3000`
 
+Production deployments, including Railway, require `SUPABASE_URL` and
+`SUPABASE_SERVICE_KEY` in the service environment. The server refuses to start
+without a valid Supabase client rather than silently using temporary SQLite
+storage. Keep the service key server-side; never add it to frontend variables.
+
 ## Usage
 
 ### Setup at Campus Entrance

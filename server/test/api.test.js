@@ -10,6 +10,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pha-test-'));
 process.env.DB_PATH = path.join(tmpDir, 'test.db');
 process.env.NODE_ENV = 'production';
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SERVICE_KEY;
+delete process.env.RAILWAY_ENVIRONMENT_NAME;
 process.env.ALLOW_UNAUTHENTICATED = 'true';
 process.env.SUPER_ADMIN_TOKEN = 'test-super-admin-token';
 process.env.SECURITY_TOKEN = 'test-security-token';
@@ -128,8 +131,13 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
-  if (db?.closeDatabase) db.closeDatabase();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('production refuses to start without persistent Supabase configuration', () => {
+  assert.throws(
+    () => db.assertPersistentDatabaseConfigured(),
+    /Production startup requires a valid Supabase configuration/
+  );
 });
 
 test('GET /api returns service info', async () => {

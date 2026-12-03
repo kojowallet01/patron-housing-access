@@ -384,6 +384,16 @@ if (useSupabase) {
   }
 }
 
+export function assertPersistentDatabaseConfigured() {
+  const isProduction = process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT_NAME);
+  if (isProduction && (!useSupabase || !supabase)) {
+    throw new Error(
+      'Production startup requires a valid Supabase configuration. Set SUPABASE_URL and SUPABASE_SERVICE_KEY; SQLite is only for local development and tests.'
+    );
+  }
+}
+
 async function checkSupabaseSchema() {
   if (!supabase) return false;
   try {

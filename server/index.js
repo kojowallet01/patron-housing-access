@@ -12,6 +12,7 @@ import { randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } fro
 import { promisify } from 'util';
 import {
   init,
+  assertPersistentDatabaseConfigured,
   checkClassScheduleSchema,
   checkClassReminderSchema,
   setClassRemindersOptIn,
@@ -2764,6 +2765,7 @@ function startServer(port, host = '0.0.0.0', attemptsLeft = 10) {
 }
 
 async function main() {
+  assertPersistentDatabaseConfigured();
   await init();
   classScheduleSchemaReady = await checkClassScheduleSchema();
   classRemindersSchemaReady = await checkClassReminderSchema();
