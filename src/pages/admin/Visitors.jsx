@@ -26,6 +26,7 @@ function Visitors() {
   const [newSignupStudents, setNewSignupStudents] = useState([])
   const [rangeInfo, setRangeInfo] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [sortKey, setSortKey] = useState('used_at')
   const [sortDir, setSortDir] = useState('desc')
@@ -48,7 +49,10 @@ function Visitors() {
         url = `${API_URL}/admin/visits?start=${customStart}&end=${customEnd}&campus=${encodeURIComponent(activeCampus)}`
       }
       const visitsRes = await fetch(url, { headers: authHeaders })
-      if (!visitsRes.ok) return
+      if (!visitsRes.ok) {
+        const errorData = await visitsRes.json().catch(() => ({}))
+        throw new Error(errorData.error || `Failed to fetch visitors (HTTP ${visitsRes.status}).`)
+      }
       const visitsData = await visitsRes.json()
       const signupsUrl = `${API_URL}/admin/new-signups?start=${visitsData.start}&end=${visitsData.end}&campus=${encodeURIComponent(activeCampus)}`
       const signupsRes = await fetch(signupsUrl, { headers: authHeaders })
@@ -60,8 +64,13 @@ function Visitors() {
       setVisitors(visitsData.students || [])
       setNewSignupStudents(signupsData.students || [])
       setRangeInfo(visitsData)
+      setFetchError('')
     } catch (error) {
       console.error('Error fetching visitors:', error)
+      setVisitors([])
+      setNewSignupStudents([])
+      setRangeInfo(null)
+      setFetchError(error.message || 'Unable to load visitor data.')
     } finally {
       setLoading(false)
     }
@@ -223,6 +232,12 @@ function Visitors() {
           <p className="admin-page-subtitle">Analytics and visitor log for {activeCampus}</p>
         </div>
       </div>
+
+      {fetchError && (
+        <div className="admin-alert admin-alert-error" role="alert">
+          Visitor data could not be loaded: {fetchError}
+        </div>
+      )}
 
       <div className="admin-card admin-filters-card">
         <div className="admin-preset-tabs">
@@ -410,7 +425,9 @@ function Visitors() {
               </div>
             </div>
 
-            {loading && visitors.length === 0 ? (
+            {fetchError ? (
+              <div className="admin-empty-state">Visitor records are unavailable until the data issue is resolved.</div>
+            ) : loading && visitors.length === 0 ? (
               <div className="admin-empty-state">Loading visitors...</div>
             ) : filteredVisitors.length === 0 ? (
               <div className="admin-empty-state">

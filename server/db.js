@@ -1351,8 +1351,7 @@ export async function listTokensWithStudents(campus, start, end) {
     if (campus) query = query.eq('campus', campus);
     const { data, error } = await query;
     if (error) {
-      console.error('Supabase visits query failed:', error.message || error);
-      return [];
+      throw new Error(`Supabase visits query failed: ${error.message || error}`);
     }
     return flattenTokenRows(data);
   }
