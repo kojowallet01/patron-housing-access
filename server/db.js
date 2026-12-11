@@ -1351,19 +1351,28 @@ function flattenTokenRows(rows) {
 
 export async function listTokensWithStudents(campus, start, end) {
   if (supabase) {
-    let query = supabase
-      .from('access_tokens')
-      .select('*, students(id,name,phone,purpose)')
-      .not('verified_at', 'is', null)
-      .gte('verified_at', `${start}T00:00:00.000Z`)
-      .lte('verified_at', `${end}T23:59:59.999Z`)
-      .order('verified_at', { ascending: false });
-    if (campus) query = query.eq('campus', campus);
-    const { data, error } = await query;
-    if (error) {
-      throw new Error(`Supabase visits query failed: ${error.message || error}`);
+    const pageSize = 1000;
+    const rows = [];
+    for (let offset = 0; ; offset += pageSize) {
+      let query = supabase
+        .from('access_tokens')
+        .select('*, students(id,name,phone,purpose)')
+        .not('verified_at', 'is', null)
+        .gte('verified_at', `${start}T00:00:00.000Z`)
+        .lte('verified_at', `${end}T23:59:59.999Z`)
+        .order('verified_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (campus) query = query.eq('campus', campus);
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(`Supabase visits query failed: ${error.message || error}`);
+      }
+      const page = data || [];
+      rows.push(...page);
+      if (page.length < pageSize) break;
     }
-    return flattenTokenRows(data);
+    return flattenTokenRows(rows);
   }
 
   const campusClause = campus ? 'AND t.campus = ?' : '';
@@ -1387,23 +1396,30 @@ export async function getFirstVerifiedVisitTokenIds(studentIds) {
 
   if (supabase) {
     const pageSize = 1000;
-    for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from('access_tokens')
-        .select('id,student_id,verified_at')
-        .in('student_id', uniqueStudentIds)
-        .not('verified_at', 'is', null)
-        .order('verified_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(offset, offset + pageSize - 1);
-      if (error) throw new Error(`Supabase first-visit lookup failed: ${error.message}`);
+    const studentBatchSize = 100;
+    for (let batchStart = 0; batchStart < uniqueStudentIds.length; batchStart += studentBatchSize) {
+      const studentBatch = uniqueStudentIds.slice(batchStart, batchStart + studentBatchSize);
+      const batchSeenStudents = new Set();
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase
+          .from('access_tokens')
+          .select('id,student_id,verified_at')
+          .in('student_id', studentBatch)
+          .not('verified_at', 'is', null)
+          .order('verified_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error(`Supabase first-visit lookup failed: ${error.message}`);
 
-      for (const token of data || []) {
-        if (seenStudents.has(token.student_id)) continue;
-        seenStudents.add(token.student_id);
-        firstTokenIds.add(token.id);
+        const page = data || [];
+        for (const token of page) {
+          if (batchSeenStudents.has(token.student_id)) continue;
+          batchSeenStudents.add(token.student_id);
+          seenStudents.add(token.student_id);
+          firstTokenIds.add(token.id);
+        }
+        if (page.length < pageSize || batchSeenStudents.size === studentBatch.length) break;
       }
-      if ((data || []).length < pageSize || seenStudents.size === uniqueStudentIds.length) break;
     }
     return firstTokenIds;
   }

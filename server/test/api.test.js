@@ -301,6 +301,10 @@ test('verify-token validates a token', async () => {
   assert.equal(visits.status, 200);
   const visit = visits.data.students.find((row) => row.phone === '+233 20 000 0001');
   assert.equal(visit.category, 'First Timer');
+
+  const allTimeVisits = await api('GET', '/api/admin/visits?range=all', null, SUPER_ADMIN_HEADERS);
+  assert.equal(allTimeVisits.status, 200);
+  assert.ok(allTimeVisits.data.students.some((row) => row.phone === '+233 20 000 0001'));
 });
 
 test('security session cannot override its campus during token verification', async () => {
