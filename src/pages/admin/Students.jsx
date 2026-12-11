@@ -363,11 +363,12 @@ function Students() {
   }
 
   const exportCSV = () => {
-    const header = ['Name', 'Phone', 'Purpose', 'Campus', 'Registered']
+    const header = ['Name', 'Phone', 'Date of Birth', 'Purpose', 'Campus', 'Registered']
     const rows = filteredStudents.map((s) =>
       [
         `"${String(s.name || '').replace(/"/g, '""')}"`,
         `"${String(s.phone || '').replace(/"/g, '""')}"`,
+        `"${String(s.date_of_birth || '').replace(/"/g, '""')}"`,
         `"${String(s.purpose || '').replace(/"/g, '""')}"`,
         `"${String(s.campus || '').replace(/"/g, '""')}"`,
         `"${new Date(s.created_at).toLocaleString()}"`
