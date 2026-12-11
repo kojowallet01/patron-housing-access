@@ -1918,7 +1918,11 @@ app.get('/api/admin/visits', requireAdminAuth, async (req, res) => {
     }
 
     const rows = await listTokensWithStudents(targetCampus, periodStart, periodEnd);
-    const firstVisitTokenIds = await getFirstVerifiedVisitTokenIds(rows.map((row) => row.student_id));
+    const hasCompleteVisitHistory = range === 'all' && periodStart === '1970-01-01';
+    const firstVisitTokenIds = await getFirstVerifiedVisitTokenIds(
+      rows.map((row) => row.student_id),
+      hasCompleteVisitHistory ? rows : null
+    );
 
     const purposeCounts = {};
     rows.forEach(v => {

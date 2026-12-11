@@ -1387,7 +1387,22 @@ export async function listTokensWithStudents(campus, start, end) {
   return flattenTokenRows(rows);
 }
 
-export async function getFirstVerifiedVisitTokenIds(studentIds) {
+export async function getFirstVerifiedVisitTokenIds(studentIds, completeVisitRows = null) {
+  if (completeVisitRows) {
+    const firstTokenIds = new Set();
+    const seenStudents = new Set();
+    const orderedRows = [...completeVisitRows].sort((a, b) =>
+      String(a.verified_at).localeCompare(String(b.verified_at)) ||
+      String(a.id).localeCompare(String(b.id))
+    );
+    for (const token of orderedRows) {
+      if (!token.student_id || !token.verified_at || seenStudents.has(token.student_id)) continue;
+      seenStudents.add(token.student_id);
+      firstTokenIds.add(token.id);
+    }
+    return firstTokenIds;
+  }
+
   const uniqueStudentIds = [...new Set(studentIds.filter(Boolean))];
   if (uniqueStudentIds.length === 0) return new Set();
 

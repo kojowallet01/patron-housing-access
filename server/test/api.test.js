@@ -302,9 +302,26 @@ test('verify-token validates a token', async () => {
   const visit = visits.data.students.find((row) => row.phone === '+233 20 000 0001');
   assert.equal(visit.category, 'First Timer');
 
+  const student = await db.findStudentByPhoneAndCampus('+233 20 000 0001', 'TESANO CAMPUS');
+  const priorVisits = await db.listTokensForStudent(student.id);
+  const laterVisitAt = new Date(Date.now() + 60_000).toISOString();
+  await db.insertToken({
+    id: 'all-time-returning-visit',
+    student_id: student.id,
+    campus: student.campus,
+    token: 'all-time-returning',
+    valid_date: laterVisitAt.slice(0, 10),
+    created_at: laterVisitAt,
+    used_at: laterVisitAt,
+    verified_at: laterVisitAt
+  });
+
   const allTimeVisits = await api('GET', '/api/admin/visits?range=all', null, SUPER_ADMIN_HEADERS);
   assert.equal(allTimeVisits.status, 200);
-  assert.ok(allTimeVisits.data.students.some((row) => row.phone === '+233 20 000 0001'));
+  const allTimeStudentVisits = allTimeVisits.data.students.filter((row) => row.phone === '+233 20 000 0001');
+  assert.equal(allTimeStudentVisits.length, priorVisits.length + 1);
+  assert.equal(allTimeStudentVisits.find((row) => row.id === priorVisits[0].id).category, 'First Timer');
+  assert.equal(allTimeStudentVisits.find((row) => row.id === 'all-time-returning-visit').category, 'Returning');
 });
 
 test('security session cannot override its campus during token verification', async () => {
